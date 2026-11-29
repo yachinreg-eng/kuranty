@@ -1,6 +1,10 @@
 <meta charset="utf-8">
 <title>Кремлёвские куранты</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07070c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
@@ -19,17 +23,24 @@
 }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+html { overscroll-behavior: none; background: var(--night); }
 body {
   margin: 0;
   background: var(--night);
   color: var(--ink);
   font-family: var(--ui);
   overflow: hidden;
+  overscroll-behavior: none;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   -webkit-tap-highlight-color: transparent;
 }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: var(--night); }
+/* на телефоне сцена должна занимать весь экран и в горизонтали, без полосы браузера */
+#scene {
+  position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: var(--night);
+  height: 100dvh; width: 100dvw;
+}
+@supports not (height: 100dvh) { #scene { height: 100vh; width: 100vw; } }
 
 .start {
   position: fixed; inset: 0; display: grid; place-items: center;
@@ -457,12 +468,15 @@ function frameState(t) {
   const greetFade = demo
     ? 1 - smooth((grt - GREET.total - 6) / 2)
     : 1 - smooth((dt + 66) / 8);
+  // наезд камеры на открытку: пока звучит голос, карточка подрастает и подходит к центру
+  const cardZoom = greet == null ? 0
+    : smooth((grt - 0.6) / 2.2) * (1 - smooth((grt - GREET.total - 0.4) / 2.4));
   // пожелание в небе — после салюта, когда камера уже вернулась к башне
   const wishA = (isNY || demo) && dt > 104 && dt < 150
     ? smooth((dt - 104) / 2.5) * (1 - smooth((dt - 144) / 6)) : 0;
   const wish = wishA > 0 ? WISHES[Math.floor(H(year * 7 + WISH_SEED, 17) * WISHES.length * 8) % WISHES.length] : null;
   return {
-    msk, sod, dt, k, zoom, view, pulse, strikesDone, hourIdx: hour % 12, confT, greet, greetFade,
+    msk, sod, dt, k, zoom, view, pulse, strikesDone, hourIdx: hour % 12, confT, greet, greetFade, cardZoom,
     wish, wishA,
     fwT: dt > last + melodyPause && dt < 900 ? dt - last - melodyPause : null,
     greetA, year, toNY: Date.UTC(nowY + 1, 0, 1) / 1000 - msk, anim: msk % 345600,
@@ -927,7 +941,7 @@ function radioWidget(st, hudA, uu) {
   g.globalAlpha = hudA * 0.88;
   g.textAlign = "right"; g.textBaseline = "middle";
   g.shadowColor = "rgba(0,0,0,0.95)"; g.shadowBlur = 8 * uu;
-  g.font = `500 ${Math.round(25 * uu)}px Inter, system-ui, sans-serif`;
+  g.font = `500 ${Math.round(29 * uu)}px Inter, system-ui, sans-serif`;
   g.fillStyle = RADIO.muted ? "rgba(206,200,186,0.8)" : GOLD_PALE;
   g.fillText(name, right, baseY);
   const tw = g.measureText(name).width;
@@ -1065,6 +1079,15 @@ function greetingCard(st) {
   const serifCard = px => `600 ${Math.round(px)}px "Cormorant Garamond", Georgia, serif`;
   g.save();
   g.globalAlpha = a;
+  // наезд на открытку: масштаб вокруг её центра с подтяжкой к центру экрана
+  const z = st.cardZoom || 0;
+  if (z > 0.001) {
+    const sc = 1 + 0.5 * z;
+    const ax = X + cw / 2, ay = Y + ch * 0.42;
+    g.translate(mix(ax, W / 2, z), mix(ay, Hh * 0.44, z));
+    g.scale(sc, sc);
+    g.translate(-ax, -ay);
+  }
   // мягкое сияние вокруг открытки
   g.globalCompositeOperation = "lighter";
   const halo = g.createRadialGradient(X + cw / 2, Y + ch / 2, 0, X + cw / 2, Y + ch / 2, ch * 0.78);
@@ -1139,29 +1162,36 @@ function greetingCard(st) {
   // текст: текущая реплика, кегль подбирается так, чтобы влезло не больше четырёх строк
   const idx = GREET.line(t);
   g.textAlign = "center"; g.textBaseline = "middle";
-  const maxW = cw * 0.84, availH = ch * 0.300;
-  let fs = ch * 0.070, lines = [];
+  const maxW = cw * 0.84, availH = ch * 0.315;
+  let fs = ch * 0.078, lines = [];
   for (let guard = 0; guard < 14; guard++) {
     g.font = serifCard(fs);
     lines = wrapText(GREET.lines[idx], maxW);
-    if (lines.length * fs * 1.34 <= availH) break;
+    // не оставляем одно слово на последней строке: чуть уменьшаем кегль и переписываем
+    const lastWords = (lines[lines.length - 1] || "").trim().split(/\s+/).length;
+    const widow = lines.length > 2 && lastWords < 2 && fs > ch * 0.052;
+    if (lines.length * fs * 1.34 <= availH && !widow) break;
     fs *= 0.94;
   }
   // кто говорит — мелкой золотой строкой между сценкой и репликой
-  g.font = serifCard(ch * 0.034);
+  g.font = serifCard(ch * 0.038);
   try { g.letterSpacing = (1.6 * uu).toFixed(1) + "px"; } catch (e) {}
   g.fillStyle = goldA(0.55);
   const labelY = Math.max(Y + ch * 0.560, pairBottom + ch * 0.032);
   g.fillText(GREET.who[idx].toUpperCase(), X + cw / 2, labelY);
   try { g.letterSpacing = "0px"; } catch (e) {}
-  const lh = fs * 1.34, ty0 = labelY + ch * 0.040 + lh * 0.5;
+  const lh = fs * 1.34;
+  // вертикально центрируем реплику между подписью и декоративной линией
+  const by2 = Y + ch - 18 * uu, bw2 = cw * 0.62;
+  const topAvail = labelY + ch * 0.028, botAvail = by2 - ch * 0.026;
+  const blockH = lines.length * lh;
+  const ty0 = topAvail + Math.max(0, (botAvail - topAvail - blockH) / 2) + lh * 0.5;
   g.font = serifCard(fs);
   g.fillStyle = GOLD_PALE;
   g.shadowColor = "rgba(255,150,60,0.45)"; g.shadowBlur = 10 * uu;
   lines.forEach((ln, i) => g.fillText(ln, X + cw / 2, ty0 + i * lh));
   g.shadowBlur = 0;
   // декоративная линия и таймер реплики
-  const by2 = Y + ch - 18 * uu, bw2 = cw * 0.62;
   g.strokeStyle = goldA(0.28); g.lineWidth = 1;
   g.beginPath(); g.moveTo(X + (cw - bw2) / 2, by2); g.lineTo(X + (cw + bw2) / 2, by2); g.stroke();
   if (t < GREET.total) {
@@ -1197,7 +1227,7 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     const a = Math.min(1, st.pulse * 2.4);
     if (a > 0.02) {
       const sDial = Hh / VIEW_DIAL.h;
-      const nx = W / 2 + DIALS[0].rx * sDial * 1.78, ny = Hh / 2, nr = 0.23 * Hh;
+      const nx = W / 2 + DIALS[0].rx * sDial * 2.05, ny = Hh / 2, nr = 0.29 * Hh;
       g.save();
       g.globalAlpha = a;
       // тёмное «пятно» под цифрой: иначе золото теряется на белой кладке башни
@@ -1207,7 +1237,7 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
       bg.addColorStop(1, "rgba(8,6,10,0)");
       g.fillStyle = bg; g.beginPath(); g.arc(nx, ny, nr, 0, TAU); g.fill();
       g.textAlign = "center"; g.textBaseline = "middle";
-      g.font = serif(500, 0.32 * Hh);
+      g.font = serif(500, 0.42 * Hh);
       g.shadowColor = "rgba(255,150,60,0.8)"; g.shadowBlur = 26 * uu;
       g.fillStyle = GOLD_PALE;
       g.fillText(String(st.strikesDone), nx, ny);
@@ -1221,24 +1251,24 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     g.save();
     g.globalAlpha = st.greetA; g.textAlign = "center"; g.textBaseline = "middle";
     g.shadowColor = "rgba(255,153,51,0.85)"; g.shadowBlur = 22 * uu;
-    g.fillStyle = GOLD_PALE; g.font = serif(600, 96);
-    const gy = Hh - 150 * uu;
+    g.fillStyle = GOLD_PALE; g.font = serif(600, 116);
+    const gy = Hh - 158 * uu;
     g.fillText(`С Новым ${st.year} годом!`, W / 2, gy);
     g.shadowColor = "rgba(0,0,0,0.9)"; g.shadowBlur = 10 * uu;
-    g.globalAlpha = st.greetA * 0.9; g.fillStyle = "#fff"; g.font = serif(500, 36);
-    g.fillText("Москва · Кремль", W / 2, gy + 74 * uu);
+    g.globalAlpha = st.greetA * 0.9; g.fillStyle = "#fff"; g.font = serif(500, 44);
+    g.fillText("Москва · Кремль", W / 2, gy + 86 * uu);
     g.restore();
   }
-  const hudA = (1 - st.k) * (1 - st.greetA);
+  const hudA = (1 - st.k) * (1 - st.greetA) * (1 - (st.cardZoom || 0));
   if (hudA > 0.01) {
     g.save();
     g.globalAlpha = hudA * 0.9; g.textAlign = "left"; g.textBaseline = "middle";
     g.shadowColor = "rgba(0,0,0,0.95)"; g.shadowBlur = 8 * uu;
     const left = 56 * uu;
-    g.fillStyle = "#fff"; g.font = serif(600, 64);
-    g.fillText("Москва  " + hms(st.msk - MSK_OFF), left, Hh - 152 * uu);
-    g.fillStyle = GOLD_PALE; g.font = serif(500, 48);
-    g.fillText("До Нового года: " + countdown(st.toNY), left, Hh - 84 * uu);
+    g.fillStyle = "#fff"; g.font = serif(600, 76);
+    g.fillText("Москва  " + hms(st.msk - MSK_OFF), left, Hh - 168 * uu);
+    g.fillStyle = GOLD_PALE; g.font = serif(500, 58);
+    g.fillText("До Нового года: " + countdown(st.toNY), left, Hh - 86 * uu);
     g.restore();
   }
   const loadingAudio = started && AUD.ctx && (AUD.loading || (!AUD.anthem && !AUD.anthemFailed));
@@ -1260,7 +1290,7 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     const wide = W / Hh > 1.2;
     const cx = wide ? W * 0.235 : W / 2;
     const maxW = wide ? W * 0.33 : W * 0.78;
-    let fs2 = 40, lines = [];
+    let fs2 = 50, lines = [];
     g.save();
     g.globalAlpha = st.wishA;
     g.textAlign = "center"; g.textBaseline = "middle";
@@ -1283,7 +1313,10 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
 const canvas = document.getElementById("scene");
 const main = canvas.getContext("2d");
 function resize() {
-  W = window.innerWidth; Hh = window.innerHeight;
+  // visualViewport точнее innerHeight на телефоне: учитывает полосу браузера
+  const vv = window.visualViewport;
+  W = Math.round(vv && vv.width ? vv.width : window.innerWidth);
+  Hh = Math.round(vv && vv.height ? vv.height : window.innerHeight);
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   if (!W || !Hh) return;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(Hh * DPR);
@@ -1293,7 +1326,9 @@ function resize() {
 }
 function render() {
   requestAnimationFrame(render);
-  if (window.innerWidth !== W || window.innerHeight !== Hh || Math.min(window.devicePixelRatio || 1, 2) !== DPR) resize();
+  const vw = Math.round((window.visualViewport && window.visualViewport.width) || window.innerWidth);
+  const vh = Math.round((window.visualViewport && window.visualViewport.height) || window.innerHeight);
+  if (vw !== W || vh !== Hh || Math.min(window.devicePixelRatio || 1, 2) !== DPR) resize();
   if (!W || !Hh) return;
   const st = frameState(nowVirt());
   g = main;
@@ -1325,6 +1360,22 @@ function synthBell(ctx, freq, secs, gain) {
   });
   let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(s[i]));
   for (let i = 0; i < n; i++) s[i] *= gain / (peak || 1);
+  const b = ctx.createBuffer(1, n, sr); b.copyToChannel(s, 0); return b;
+}
+
+/* «Хлопок» салюта: низкий гул плюс шум с быстрым затуханием. Негромко — фон под гимн. */
+function makeBoomBuffer(ctx) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * 1.5), s = new Float32Array(n);
+  let lp = 0, peak = 0;
+  for (let i = 0; i < n; i++) {
+    const u = i / n, env = Math.pow(1 - u, 2.6) * Math.min(1, u * 80);
+    const noise = Math.random() * 2 - 1;
+    lp = lp * 0.985 + noise * 0.015;
+    const v = (noise * 0.3 + lp * 4.2) * env;
+    s[i] = v;
+    const av = Math.abs(v); if (av > peak) peak = av;
+  }
+  for (let i = 0; i < n; i++) s[i] /= (peak || 1);
   const b = ctx.createBuffer(1, n, sr); b.copyToChannel(s, 0); return b;
 }
 
@@ -1430,6 +1481,7 @@ const AUD = {
     this.preGain.gain.value = preVol;
     this.preGain.connect(this.master);
     try { await this.ctx.resume(); } catch (e) {}
+    this.boomBuf = makeBoomBuffer(this.ctx);
     renderYolochka().then(b => { this.preludeBuiltin = b; updatePreWhen(); }).catch(() => {});
     fetch(ASSET + "anthem.mp4").then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then(ab => this.decode(ab)).then(b => { this.anthemBuiltin = b; if (!this.melody) $("melStatus").textContent = "Встроенный гимн · " + fmtDur(b.duration); })
@@ -1465,6 +1517,20 @@ const AUD = {
   },
   at(key, time, now, fn) {
     if (time > now - 0.05 && time < now + 1.5 && !this.scheduled.has(key)) { this.scheduled.set(key, time); fn(Math.max(0, time - now)); }
+  },
+  // негромкий хлопок салюта: короткий низкий «бум» под гимн и голос
+  boom(delay, seed) {
+    if (!this.ctx || !this.boomBuf) return;
+    const when = this.ctx.currentTime + Math.max(0, delay) + 0.005;
+    const src = this.ctx.createBufferSource(); src.buffer = this.boomBuf;
+    src.playbackRate.value = 0.82 + H(seed, 41) * 0.36;
+    const lp = this.ctx.createBiquadFilter(); lp.type = "lowpass";
+    lp.frequency.value = 240 + H(seed, 42) * 460;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.07 + H(seed, 43) * 0.07;
+    src.connect(lp); lp.connect(gain); gain.connect(this.master);
+    src.start(when, 0, 1.4);
+    this.sources.add(src); src.onended = () => this.sources.delete(src);
   },
   // Один удар: последний (12-й) удар из записи — он затухает без наложения следующего.
   strike(delay) {
@@ -1512,6 +1578,18 @@ const AUD = {
     }
     once("mel", this.anthem, midnight + last + melodyPause);
     once("sal", this.salute, midnight + last + 1.5);
+    // салют: хлопки по фактическому расписанию залпов, если не подставлен свой звук
+    if (!this.salute && this.boomBuf) {
+      const fwStart = midnight + last + melodyPause;
+      const fwNow = t - fwStart;
+      if (fwNow > -1.5 && fwNow < 240) {
+        const lo = Math.max(0, fwIndex(fwNow - 1.5) - 1), hi = Math.min(FW_COUNT - 1, fwIndex(fwNow) + 1);
+        for (let i = lo; i <= hi; i++) {
+          if (i % 2) continue;                 // каждый второй залп — иначе выходит пулемёт
+          this.at("fw" + i, fwStart + fwLaunch(i) + shell(i).rise, t, d => this.boom(d, i));
+        }
+      }
+    }
     const hourStart = Math.floor(t / 3600) * 3600;
     for (const hs of [hourStart, hourStart + 3600]) {
       const hod = Math.floor((((hs + MSK_OFF) % 86400) + 86400) % 86400 / 3600);
@@ -1563,6 +1641,8 @@ const RADIO = {
     clearTimeout(this.retryTimer);
     if (!this.url) { this.status("Укажите адрес потока", true); return; }
     this.el.src = this.url;
+    // после гимна радио возвращается не рывком, а плавным нарастанием (duck поднимает tick)
+    this.duck = Math.min(this.duck, 0.05);
     this.applyVol();
     this.status("Подключение…");
     const p = this.el.play();
@@ -1580,11 +1660,13 @@ const RADIO = {
     }, 100);
   },
   tick(t) {
-    // пока звучит поздравление — радио уходит на второй план
-    const greetOn = AUD.greetAt != null && t - AUD.greetAt < GREET.total + 1.5 && t >= AUD.greetAt;
-    const want = greetOn ? 0.16 : 1;
-    if (Math.abs(want - this.duck) > 0.004) {
-      this.duck += (want - this.duck) * 0.18;
+    // пока звучит поздравление, радио плавно уходит почти в ноль и так же плавно возвращается
+    const ga = AUD.greetAt;
+    const greetOn = ga != null && t > ga - 1.2 && t - ga < GREET.total + 5;
+    const want = greetOn ? 0.07 : 1;
+    const rate = want < this.duck ? 0.055 : 0.02;   // уход ≈1,5 с, возврат ≈3–4 с
+    if (Math.abs(want - this.duck) > 0.002) {
+      this.duck += (want - this.duck) * rate;
       this.applyVol();
     } else if (this.duck !== want) {
       this.duck = want;
@@ -1711,10 +1793,26 @@ function fillMetaFields() {
   $("interval").value = meta.strikeInterval;
   $("strikes").value = meta.strikes ? meta.strikes.join(", ") : "";
 }
+// полноэкранный режим: в горизонтали на телефоне иначе остаётся полоса браузера
+function goFullscreen() {
+  const el = document.documentElement;
+  try {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (req) {
+      const p = req.call(el, { navigationUI: "hide" });
+      if (p && p.catch) p.catch(() => {});
+    }
+  } catch (e) {}
+  // в полноэкранном режиме разрешаем поворот в горизонталь на Android
+  try {
+    const so = screen.orientation;
+    if (so && so.lock) so.lock("landscape").catch(() => {});
+  } catch (e) {}
+}
 $("go").addEventListener("click", async () => {
   // Всё, что требует нажатия (радио, полный экран, звук), запускаем сразу, без ожидания загрузок.
   if (RADIO.on) radioEnable(true);
-  try { const el = document.documentElement; if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) {}
+  goFullscreen();
   started = true;
   $("start").hidden = true;
   wake();
@@ -1834,6 +1932,11 @@ syncRadioUi();
 if (RADIO.on) RADIO.status("Включится после нажатия «Начать»", true);
 fmtCorr();
 window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", resize);
+  window.visualViewport.addEventListener("scroll", resize);
+}
 resize();
 requestAnimationFrame(render);
 </script>
