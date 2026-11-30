@@ -2041,8 +2041,8 @@ if (window.visualViewport) {
 /* ---------- самопроверка обновления ----------
    страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
    сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
-const BUILD = "2026-11-30T19:25";
-setInterval(async () => {
+const BUILD = "2026-11-30T19:45";
+async function checkBuild() {
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return;
@@ -2050,7 +2050,9 @@ setInterval(async () => {
     if (!m || m[1] === BUILD) return;
     if (!started || document.visibilityState === "hidden") location.reload();
   } catch (e) {}
-}, 600000);
+}
+setInterval(checkBuild, 600000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkBuild(); });
 resize();
 requestAnimationFrame(render);
 </script>
