@@ -460,7 +460,8 @@ function frameState(t) {
   let strikesDone = null;
   if (hour === 0 && since < last + 8) strikesDone = li + 1;
   else if (dt > -26 && dt < 0) strikesDone = 0;
-  const md = new Date((msk - dt) * 1000);
+  // msk уже сдвинуто на московскую полночь, поэтому его UTC-чтение — это московский календарь
+  const md = new Date(msk * 1000);
   const isNY = md.getUTCMonth() === 0 && md.getUTCDate() === 1;
   const year = isNY ? md.getUTCFullYear() : md.getUTCFullYear() + 1;
   // поздравление появляется вместе с гимном и держится, пока он звучит
@@ -489,7 +490,7 @@ function frameState(t) {
     msk, sod, dt, k, zoom, view, pulse, strikesDone, hourIdx: hour % 12, confT, greet, greetFade, cardZoom,
     wish, wishA,
     fwT: dt > last + melodyPause && dt < 900 ? dt - last - melodyPause : null,
-    greetA, year, toNY: Date.UTC(nowY + 1, 0, 1) / 1000 - msk, anim: msk % 345600,
+    greetA, year, isNY, toNY: Date.UTC(nowY + 1, 0, 1) / 1000 - msk, anim: msk % 345600,
     minuteA: (sod % 3600) / 3600 * TAU, hourA: (sod % 43200) / 43200 * TAU
   };
 }
@@ -1321,7 +1322,9 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     g.fillStyle = "#fff"; g.font = serif(600, 76);
     g.fillText("Москва  " + hms(st.msk - MSK_OFF), left, Hh - 168 * uu);
     g.fillStyle = GOLD_PALE; g.font = serif(500, 58);
-    g.fillText("До Нового года: " + countdown(st.toNY), left, Hh - 86 * uu);
+    // в новогоднюю ночь отсчёт уже не нужен: весь день 1 января вместо него поздравление
+    const hudLine = st.isNY ? `С Новым ${st.year} годом!` : "До Нового года: " + countdown(st.toNY);
+    g.fillText(hudLine, left, Hh - 86 * uu);
     g.restore();
   }
   const loadingAudio = started && AUD.ctx && (AUD.loading || (!AUD.anthem && !AUD.anthemFailed));
