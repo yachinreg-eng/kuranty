@@ -481,10 +481,10 @@ function frameState(t) {
   // наезд камеры на открытку: пока звучит голос, карточка подрастает и подходит к центру
   const cardZoom = greet == null ? 0
     : smooth((grt - 0.6) / 2.2) * (1 - smooth((grt - GREET.total - 0.4) / 2.4));
-  // пожелание в небе — после салюта, когда камера уже вернулась к башне
-  const wishA = (isNY || demo) && dt > 104 && dt < 150
-    ? smooth((dt - 104) / 2.5) * (1 - smooth((dt - 144) / 6)) : 0;
-  const wish = wishA > 0 ? WISHES[Math.floor(H(year * 7 + WISH_SEED, 17) * WISHES.length * 8) % WISHES.length] : null;
+  // пожелания в небе — после салюта, когда камера уже вернулась к башне:
+  // подряд идут несколько реплик, каждая всплывает на своём месте неба
+  const wish = wishAt(dt, isNY || demo, year);
+  const wishA = wish ? wish.a : 0;
   return {
     msk, sod, dt, k, zoom, view, pulse, strikesDone, hourIdx: hour % 12, confT, greet, greetFade, cardZoom,
     wish, wishA,
@@ -492,6 +492,31 @@ function frameState(t) {
     greetA, year, toNY: Date.UTC(nowY + 1, 0, 1) / 1000 - msk, anim: msk % 345600,
     minuteA: (sod % 3600) / 3600 * TAU, hourA: (sod % 43200) / 43200 * TAU
   };
+}
+
+// ------ пожелания в небе: очередь из четырёх реплик в разных местах ------
+// каждая живёт ~9 с и плавно всплывает-гаснет, места чередуются по экрану,
+// чтобы текст гулял по небу, а не висел в одной точке
+const WISH_T0 = 104, WISH_STEP = 10.5, WISH_DUR = 9, WISH_SLOTS = 4;
+// [x, y] в долях экрана: широкий — по бокам от башни, узкий — по верхним углам неба
+const WISH_SPOTS_WIDE = [[0.190, 0.250], [0.815, 0.215], [0.200, 0.560], [0.810, 0.460]];
+const WISH_SPOTS_TALL = [[0.245, 0.075], [0.755, 0.115], [0.250, 0.175], [0.750, 0.235]];
+
+function wishAt(dt, live, year) {
+  if (!live) return null;
+  const since = dt - WISH_T0;
+  if (since < 0) return null;
+  const i = Math.floor(since / WISH_STEP);
+  if (i >= WISH_SLOTS) return null;
+  const u = since - i * WISH_STEP;
+  const a = smooth(u / 1.5) * (1 - smooth((u - WISH_DUR + 1.8) / 1.8));
+  if (a <= 0.004) return null;
+  const wide = W / Hh > 1.2;
+  const spots = wide ? WISH_SPOTS_WIDE : WISH_SPOTS_TALL;
+  const sp = spots[i % spots.length];
+  const n = WISHES.length;
+  const base = Math.floor(H(year * 7 + WISH_SEED, 17) * n * 8) % n;
+  return { text: WISHES[(base + i * 5) % n], a, x: sp[0], y: sp[1], wide, i };
 }
 
 /* ============================ рисование ============================ */
@@ -1237,23 +1262,36 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     const a = Math.min(1, st.pulse * 2.4);
     if (a > 0.02) {
       const sDial = Hh / VIEW_DIAL.h;
-      const nx = W / 2 + DIALS[0].rx * sDial * 2.05, ny = Hh / 2, nr = 0.29 * Hh;
+      // на широком экране цифра стоит справа от башни, строго по небу; на узком —
+      // по центру циферблата, иначе при нынешнем кегле она уезжает за правый край
+      const wideDigit = W / Hh > 1.2;
+      const label = String(st.strikesDone);
+      g.font = serif(500, wideDigit ? 0.42 * Hh : 0.30 * Hh);
+      const tw = g.measureText(label).width;
+      let nx, ny;
+      if (wideDigit) {
+        nx = W / 2 + DIALS[0].rx * sDial * 2.5;
+        ny = Hh * 0.47;
+        nx = Math.min(nx, W - tw / 2 - 26 * uu);
+      } else {
+        nx = W / 2; ny = Hh * 0.575;
+      }
+      const nr = wideDigit ? Math.max(0.29 * Hh, tw * 0.75) : Math.max(0.16 * Hh, tw * 0.85);
       g.save();
       g.globalAlpha = a;
       // тёмное «пятно» под цифрой: иначе золото теряется на белой кладке башни
       const bg = g.createRadialGradient(nx, ny, 0, nx, ny, nr);
-      bg.addColorStop(0, "rgba(8,6,10,0.62)");
-      bg.addColorStop(0.55, "rgba(8,6,10,0.34)");
+      bg.addColorStop(0, wideDigit ? "rgba(8,6,10,0.62)" : "rgba(8,6,10,0.85)");
+      bg.addColorStop(0.55, wideDigit ? "rgba(8,6,10,0.34)" : "rgba(8,6,10,0.5)");
       bg.addColorStop(1, "rgba(8,6,10,0)");
       g.fillStyle = bg; g.beginPath(); g.arc(nx, ny, nr, 0, TAU); g.fill();
       g.textAlign = "center"; g.textBaseline = "middle";
-      g.font = serif(500, 0.42 * Hh);
       g.shadowColor = "rgba(255,150,60,0.8)"; g.shadowBlur = 26 * uu;
       g.fillStyle = GOLD_PALE;
-      g.fillText(String(st.strikesDone), nx, ny);
+      g.fillText(label, nx, ny);
       g.shadowBlur = 0;
       g.strokeStyle = "rgba(52,26,8,0.7)"; g.lineWidth = 2.4 * uu;
-      g.strokeText(String(st.strikesDone), nx, ny);
+      g.strokeText(label, nx, ny);
       g.restore();
     }
   }
@@ -1261,9 +1299,14 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     g.save();
     g.globalAlpha = st.greetA; g.textAlign = "center"; g.textBaseline = "middle";
     g.shadowColor = "rgba(255,153,51,0.85)"; g.shadowBlur = 22 * uu;
-    g.fillStyle = GOLD_PALE; g.font = serif(600, 116);
+    g.fillStyle = GOLD_PALE;
+    // на телефоне крупный кегль не влезает в экран — подгоняем под ширину
+    const banner = `С Новым ${st.year} годом!`;
+    g.font = serif(600, 116);
+    const fit = Math.min(1, (W * 0.88) / Math.max(1, g.measureText(banner).width));
+    if (fit < 0.999) g.font = serif(600, 116 * fit);
     const gy = Hh - 158 * uu;
-    g.fillText(`С Новым ${st.year} годом!`, W / 2, gy);
+    g.fillText(banner, W / 2, gy);
     g.shadowColor = "rgba(0,0,0,0.9)"; g.shadowBlur = 10 * uu;
     g.globalAlpha = st.greetA * 0.9; g.fillStyle = "#fff"; g.font = serif(500, 44);
     g.fillText("Москва · Кремль", W / 2, gy + 86 * uu);
@@ -1295,22 +1338,32 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
     g.shadowColor = "rgba(0,0,0,0.9)"; g.shadowBlur = 6;
     g.font = serif(700, 26); g.fillText("ДЕМО", 56 * uu, 60 * uu); g.restore();
   }
-  // пожелание в небе — после салюта, когда камера вернулась к башне
+  // пожелания в небе — после салюта, когда камера вернулась к башне
   if (st.wish && st.wishA > 0.01) {
-    const wide = W / Hh > 1.2;
-    const cx = wide ? W * 0.235 : W / 2;
-    const maxW = wide ? W * 0.33 : W * 0.78;
-    let fs2 = 50, lines = [];
+    const ws = st.wish;
+    const maxW = W * (ws.wide ? 0.25 : 0.36);
+    let fs2 = ws.wide ? 50 : 30, lines = [];
     g.save();
     g.globalAlpha = st.wishA;
     g.textAlign = "center"; g.textBaseline = "middle";
     for (let guard = 0; guard < 8; guard++) {
       g.font = serif(500, fs2);
-      lines = wrapText(st.wish, maxW);
+      lines = wrapText(ws.text, maxW);
       if (lines.length <= 2) break;
       fs2 -= 3;
     }
-    const lh = fs2 * 1.38 * uu, y0 = Hh * (wide ? 0.40 : 0.22) - (lines.length - 1) * lh / 2;
+    const cx = clamp(W * ws.x, maxW / 2 + 12 * uu, W - maxW / 2 - 12 * uu);
+    const lh = fs2 * 1.38 * uu, y0 = Hh * ws.y - (lines.length - 1) * lh / 2;
+    // в портрете неба почти нет: под текстом мягкое тёмное пятно, иначе буквы тонут в башне
+    if (!ws.wide) {
+      const ry = (lines.length - 1) * lh / 2 + fs2 * uu * 0.85, rx = maxW * 0.66;
+      const rr = Math.max(rx, ry) * 1.25;
+      const gr = g.createRadialGradient(cx, y0 + (lines.length - 1) * lh / 2, 0, cx, y0 + (lines.length - 1) * lh / 2, rr);
+      gr.addColorStop(0, "rgba(6,5,9,0.62)");
+      gr.addColorStop(0.6, "rgba(6,5,9,0.34)");
+      gr.addColorStop(1, "rgba(6,5,9,0)");
+      g.fillStyle = gr; g.beginPath(); g.arc(cx, y0 + (lines.length - 1) * lh / 2, rr, 0, TAU); g.fill();
+    }
     g.shadowColor = "rgba(0,0,0,0.95)"; g.shadowBlur = 18 * uu;
     g.fillStyle = GOLD_PALE;
     lines.forEach((ln, i) => g.fillText(ln, cx, y0 + i * lh));
@@ -1341,6 +1394,8 @@ function render() {
   if (vw !== W || vh !== Hh || Math.min(window.devicePixelRatio || 1, 2) !== DPR) resize();
   if (!W || !Hh) return;
   const st = frameState(nowVirt());
+  // радио узнаёт про поздравление из того же кадра — так затихание совпадает с наездом камеры
+  RADIO.greetOn = st.greet != null && st.greet > -1.2 && st.greet < GREET.total + 5;
   g = main;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = "rgb(7,7,12)"; g.fillRect(0, 0, canvas.width, canvas.height);
@@ -1617,10 +1672,14 @@ const AUD = {
 };
 
 /* ---------- интернет-радио ---------- */
-// Обычный <audio> без Web Audio: так поток с чужого сервера играет без CORS.
-// На iPhone громкость элемента менять нельзя, поэтому там затихание мгновенное.
+// Громкость идёт через Web Audio (GainNode): на iPhone громкость <audio> не меняется,
+// поэтому без этого затихание под поздравление там не работало. Если поток не отдаёт
+// CORS, Web Audio его не пропустит — тогда откатываемся на обычный <audio>.
 const RADIO = {
-  el: new Audio(),
+  el: null,
+  wa: { ctx: null, gain: null, src: null },
+  out: null,        // фактическая громкость на выходе (0..1)
+  corsless: false,  // поток без CORS: Web Audio нельзя, остаётся <audio>
   on: store.get("radioOn", false),
   url: store.get("radioUrl", "https://radiorecord.hostingradio.ru/christmas96.aacp"),
   lead: store.get("radioLead", 3),
@@ -1628,7 +1687,59 @@ const RADIO = {
   resume: store.get("radioResume", true),
   playing: false, muted: false, okAt: 0, fadeTimer: 0, retryTimer: 0,
   duck: 1,          // приглушение под голос поздравления
-  applyVol() { try { this.el.volume = clamp(this.vol * this.duck, 0, 1); } catch (e) {} },
+  greetOn: false,   // состояние поздравления приходит из кадра (frameState)
+  makeEl() {
+    const el = new Audio();
+    el.preload = "none";
+    el.addEventListener("playing", () => {
+      RADIO.playing = true; RADIO.okAt = Date.now();
+      const opt = [...$("radioSel").options].find(o => o.value === RADIO.url);
+      RADIO.status("Играет" + (opt ? ": " + opt.textContent : ""));
+    });
+    el.addEventListener("timeupdate", () => { if (RADIO.playing) RADIO.okAt = Date.now(); });
+    el.addEventListener("waiting", () => { if (RADIO.on && !RADIO.muted) RADIO.status("Буферизация…"); });
+    el.addEventListener("error", () => {
+      if (!RADIO.on || RADIO.muted || !RADIO.el.getAttribute("src")) return;
+      RADIO.playing = false; RADIO.okAt = 0;
+      // поток не отдаёт CORS — Web Audio его заглушил: пересобираем плеер без графа
+      if (RADIO.wa.ctx) {
+        RADIO.corsless = true;
+        try { RADIO.wa.ctx.close(); } catch (e) {}
+        RADIO.wa = { ctx: null, gain: null, src: null };
+        RADIO.makeEl();
+        RADIO.el.volume = clamp(RADIO.out == null ? RADIO.vol : RADIO.out, 0, 1);
+        RADIO.status("Поток без CORS: громкость без плавного затихания", true);
+        RADIO.retryTimer = setTimeout(() => { if (RADIO.on && !RADIO.muted) RADIO.start(); }, 600);
+        return;
+      }
+      RADIO.status("Поток недоступен, повтор через 10 с. Если не заработает — выберите другую станцию.", true);
+      RADIO.retryTimer = setTimeout(() => { if (RADIO.on && !RADIO.muted) RADIO.start(); }, 10000);
+    });
+    this.el = el;
+    return el;
+  },
+  // граф Web Audio создаётся один раз и только если поток его отдаёт
+  ensureGraph() {
+    if (this.wa.ctx || this.corsless) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { this.corsless = true; return; }
+      const ctx = new AC();
+      this.el.crossOrigin = "anonymous";
+      const src = ctx.createMediaElementSource(this.el);
+      const gain = ctx.createGain();
+      gain.gain.value = this.out == null ? 0 : this.out;
+      src.connect(gain); gain.connect(ctx.destination);
+      this.wa = { ctx, gain, src };
+      try { this.el.volume = 1; } catch (e) {}   // громкость дальше — только GainNode
+    } catch (e) { this.corsless = true; }
+  },
+  setOut(v) {
+    this.out = v;
+    if (this.wa.gain) { try { this.wa.gain.gain.value = v; } catch (e) {} }
+    else { try { this.el.volume = v; } catch (e) {} }
+  },
+  applyVol() { this.setOut(clamp(this.vol * this.duck, 0, 1)); },
   covering() { return this.on && this.okAt > 0 && Date.now() - this.okAt < 60000; },
   // короткое имя станции для виджета на сцене
   label() {
@@ -1650,10 +1761,12 @@ const RADIO = {
   start() {
     clearTimeout(this.retryTimer);
     if (!this.url) { this.status("Укажите адрес потока", true); return; }
+    this.ensureGraph();
     this.el.src = this.url;
     // после гимна радио возвращается не рывком, а плавным нарастанием (duck поднимает tick)
     this.duck = Math.min(this.duck, 0.05);
     this.applyVol();
+    if (this.wa.ctx && this.wa.ctx.state === "suspended") { try { this.wa.ctx.resume(); } catch (e) {} }
     this.status("Подключение…");
     const p = this.el.play();
     if (p && p.catch) p.catch(e => this.status("Не удалось включить: " + (e && e.name === "NotAllowedError" ? "нажмите кнопку ещё раз" : "поток недоступен"), true));
@@ -1662,17 +1775,18 @@ const RADIO = {
     clearInterval(this.fadeTimer); clearTimeout(this.retryTimer);
     const end = () => { this.el.pause(); this.el.removeAttribute("src"); this.el.load(); this.playing = false; };
     if (!fade) { end(); return; }
-    let v = this.el.volume;
+    let v = this.out == null ? this.vol : this.out;
     this.fadeTimer = setInterval(() => {
       v -= this.vol / 30;
       if (v <= 0.01) { clearInterval(this.fadeTimer); end(); }
-      else try { this.el.volume = clamp(v * this.duck, 0, 1); } catch (e) {}
+      else this.setOut(clamp(v, 0, 1));
     }, 100);
   },
   tick(t) {
-    // пока звучит поздравление, радио плавно уходит почти в ноль и так же плавно возвращается
-    const ga = AUD.greetAt;
-    const greetOn = ga != null && t > ga - 1.2 && t - ga < GREET.total + 5;
+    // пока звучит поздравление, радио плавно уходит почти в ноль и так же плавно возвращается.
+    // Состояние берём из кадра, а не из AUD.greetAt: иначе при незагруженном голосе
+    // затихания не было вовсе, а на телефоне громкость элемента вообще не менялась.
+    const greetOn = !!this.greetOn;
     const want = greetOn ? 0.07 : 1;
     const rate = want < this.duck ? 0.055 : 0.02;   // уход ≈1,5 с, возврат ≈3–4 с
     if (Math.abs(want - this.duck) > 0.002) {
@@ -1696,20 +1810,7 @@ const RADIO = {
     }
   }
 };
-RADIO.el.preload = "none";
-RADIO.el.addEventListener("playing", () => {
-  RADIO.playing = true; RADIO.okAt = Date.now();
-  const opt = [...$("radioSel").options].find(o => o.value === RADIO.url);
-  RADIO.status("Играет" + (opt ? ": " + opt.textContent : ""));
-});
-RADIO.el.addEventListener("timeupdate", () => { if (RADIO.playing) RADIO.okAt = Date.now(); });
-RADIO.el.addEventListener("waiting", () => { if (RADIO.on && !RADIO.muted) RADIO.status("Буферизация…"); });
-RADIO.el.addEventListener("error", () => {
-  if (!RADIO.on || RADIO.muted || !RADIO.el.getAttribute("src")) return;
-  RADIO.playing = false; RADIO.okAt = 0;
-  RADIO.status("Поток недоступен, повтор через 10 с. Если не заработает — выберите другую станцию.", true);
-  RADIO.retryTimer = setTimeout(() => { if (RADIO.on && !RADIO.muted) RADIO.start(); }, 10000);
-});
+RADIO.makeEl();
 function syncRadioUi() {
   $("radioToggle").textContent = RADIO.on ? "Выключить радио" : "Включить радио";
   const opt = [...$("radioSel").options].find(o => o.value === RADIO.url);
@@ -1947,6 +2048,19 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", resize);
   window.visualViewport.addEventListener("scroll", resize);
 }
+/* ---------- самопроверка обновления ----------
+   страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
+   сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
+const BUILD = "2026-11-30T19:25";
+setInterval(async () => {
+  try {
+    const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/const BUILD = "([^"]+)"/);
+    if (!m || m[1] === BUILD) return;
+    if (!started || document.visibilityState === "hidden") location.reload();
+  } catch (e) {}
+}, 600000);
 resize();
 requestAnimationFrame(render);
 </script>
