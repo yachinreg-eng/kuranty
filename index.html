@@ -1588,7 +1588,7 @@ function gradePhoto(im, mul, lift) {
 function loadScenePhotos() {
   const jobs = [
     ["fire", "fire_poster.jpg", null, null],
-    ["falls", "scene_falls.jpg", "#62758c", "#0a1420"],
+    ["falls", "scene_falls.jpg", "#9aa9bb", "#20344a"],
     ["sky", "scene_sky.jpg", "#c6ccdf", null]
   ];
   return Promise.all(jobs.map(([key, file, mul, lift]) => new Promise(res => {
@@ -1710,14 +1710,6 @@ function drawFire(st) {
 
 /* ---------- лесной водопад ---------- */
 let flowCv = null, flowCx = null;
-// canvas-фильтр поддерживается не везде — мягкое размытие потока включаем только если есть
-const FLOW_BLUR = (() => {
-  try {
-    const c = document.createElement("canvas").getContext("2d");
-    c.filter = "blur(1px)";
-    return c.filter === "blur(1px)";
-  } catch (e) { return false; }
-})();
 // силуэт воды в долях фото: верхний каскад, заводь, река
 const WATER_L = [[0.300, 0.00], [0.270, 0.30], [0.215, 0.47], [0.275, 0.60], [0.305, 0.80], [0.335, 1.00]];
 const WATER_R = [[0.515, 0.00], [0.525, 0.30], [0.585, 0.47], [0.565, 0.60], [0.525, 0.80], [0.495, 1.00]];
@@ -1743,18 +1735,197 @@ function waterClip(v) {
 }
 // живая вода: полосы самого фото со сдвигом — картинка «течёт», без нарисованных линий
 function drawWaterRipple(im, v, t, uu) {
-  const N = 40, u0 = 0.19, u1 = 0.63;
+  const N = 56, u0 = 0.19, u1 = 0.63;
   g.save();
   waterClip(v);
   for (let i = 0; i < N; i++) {
-    const f0 = i / N, f1 = Math.min(1, f0 + 1.6 / N);
+    const f0 = i / N, f1 = Math.min(1, f0 + 1.9 / N);
     // дрожание живёт на каскаде; на гладкой заводи и реке убираем, чтобы не было полос
     const fade = 1 - smooth(clamp((f0 - 0.40) / 0.18, 0, 1));
-    const amp = (1.6 + 2.6 * f0) * uu * fade;
-    const dx = Math.sin(f0 * 21 - t * 2.3) * amp + Math.sin(f0 * 6.1 - t * 0.85) * amp * 0.55;
+    const amp = (3.2 + 6.2 * f0) * uu * fade;
+    const dx = Math.sin(f0 * 17 - t * 3.0) * amp + Math.sin(f0 * 6.1 - t * 0.95) * amp * 0.5;
     g.drawImage(im,
       im.width * u0, im.height * f0, im.width * (u1 - u0), im.height * (f1 - f0),
       v.x + v.dw * u0 + dx, v.y + v.dh * f0, v.dw * (u1 - u0), v.dh * (f1 - f0));
+  }
+  g.restore();
+}
+// текстура воды: длинные струи и пузырьки. Рисуем один раз, потом гоняем её вниз
+let waterTexCv = null;
+// мягкая частица: вместо жёстких кружков — спрайт с прозрачной кромкой
+let softDotCv = null;
+function softDot() {
+  if (softDotCv) return softDotCv;
+  const n = 64;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const x = c.getContext("2d");
+  const gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  gr.addColorStop(0, "rgba(232,243,255,0.85)");
+  gr.addColorStop(0.30, "rgba(210,232,252,0.46)");
+  gr.addColorStop(0.62, "rgba(186,216,244,0.14)");
+  gr.addColorStop(1, "rgba(160,196,232,0)");
+  x.fillStyle = gr;
+  x.fillRect(0, 0, n, n);
+  softDotCv = c;
+  return c;
+}
+function waterTexture() {
+  if (waterTexCv) return waterTexCv;
+  const w = 180, h = 420;
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const x = c.getContext("2d");
+  x.globalCompositeOperation = "lighter";
+  const dot = softDot();
+  for (let i = 0; i < 170; i++) {
+    const bx = H(i, 111) * w;
+    const by = H(i, 112) * h;
+    // мягкие вытянутые «пряди» воды: у спрайта прозрачная кромка, нет жёстких полос
+    const bw = 1.6 + 4.2 * Math.pow(H(i, 113), 1.8);
+    const len = 50 + 250 * H(i, 114);
+    const a = 0.030 + 0.19 * Math.pow(H(i, 115), 1.1);
+    x.globalAlpha = a;
+    x.drawImage(dot, bx - bw, by, bw * 2, len);
+    // дубль у верхнего края — при прокрутке текстура стыкуется без шва
+    x.drawImage(dot, bx - bw, by - h, bw * 2, len);
+  }
+  x.globalAlpha = 1;
+  for (let i = 0; i < 90; i++) {
+    const a = 0.05 + 0.20 * H(i, 116);
+    x.fillStyle = "rgba(222,240,255," + a.toFixed(3) + ")";
+    const r = 0.5 + 2.0 * Math.pow(H(i, 117), 2);
+    x.beginPath(); x.arc(H(i, 118) * w, H(i, 119) * h, r, 0, TAU); x.fill();
+  }
+  waterTexCv = c;
+  return c;
+}
+// струящийся вниз слой воды поверх каскада: две скорости, чтобы было живое течение
+function drawWaterFlow(v, t, uu) {
+  const tex = waterTexture();
+  const bx = v.x + v.dw * 0.165, bw = v.dw * 0.50;
+  const by = v.y + v.dh * 0.005, bh = v.dh * 0.500;
+  g.save();
+  waterClip(v);
+  g.globalCompositeOperation = "lighter";
+  const layers = [[0.34, 0.40, 1.0], [0.62, 0.26, 1.10], [0.95, 0.15, 1.22]];
+  for (const [speed, alpha, sc] of layers) {
+    const off = ((t * speed) % 1) * bh;
+    const ox = Math.sin(t * 0.7 + speed * 9) * 3 * uu;
+    g.globalAlpha = alpha;
+    g.drawImage(tex, bx + ox, by + off, bw * sc, bh);
+    g.drawImage(tex, bx + ox, by + off - bh, bw * sc, bh);
+  }
+  g.globalAlpha = 1;
+  // дыхание тумана над каскадом
+  glowBall(v.x + v.dw * 0.41, v.y + v.dh * 0.27, v.dw * 0.21,
+    [[0, "rgba(186,214,240,0.055)"], [1, "rgba(0,0,0,0)"]]);
+  g.restore();
+}
+// пена у подножия: клубы, круги на заводи и общий свет
+function drawPlungeFoam(v, t, uu) {
+  const cx = v.x + v.dw * 0.40, cy = v.y + v.dh * 0.475;
+  g.save();
+  waterClip(v);
+  g.globalCompositeOperation = "lighter";
+  glowBall(cx, cy, v.dw * 0.20,
+    [[0, rgba(206, 232, 255, 0.05 + 0.025 * Math.sin(t * 1.6))], [1, "rgba(0,0,0,0)"]]);
+  for (let i = 0; i < 46; i++) {
+    const life = 1.2 + 1.5 * H(i, 141);
+    const ph = ((t + H(i, 142) * life * 7) % life) / life;
+    const a = (0.055 + 0.13 * H(i, 143)) * Math.sin(Math.PI * ph);
+    const x = cx + (H(i, 144) - 0.5) * v.dw * 0.34
+      + Math.sin(t * 0.6 + i) * v.dw * 0.012 + ph * (H(i, 145) - 0.5) * v.dw * 0.03;
+    const y = cy + (H(i, 146) - 0.5) * v.dh * 0.08 - ph * v.dh * 0.025;
+    const r = (3.5 + 12 * Math.pow(H(i, 147), 1.6)) * uu * (0.7 + ph * 0.9);
+    if (r < 0.6) continue;
+    g.globalAlpha = a;
+    g.drawImage(softDot(), x - r, y - r, r * 2, r * 2);
+  }
+  g.globalAlpha = 1;
+  // мягкие расходящиеся круги по заводи
+  for (let i = 0; i < 6; i++) {
+    const ph = ((t * (0.16 + 0.10 * H(i, 151)) + H(i, 152)) % 1);
+    const rx = v.dw * (0.02 + 0.085 * ph);
+    const a = 0.030 * Math.pow(1 - ph, 2) * (0.5 + 0.5 * H(i, 153));
+    g.save();
+    g.translate(cx + (H(i, 154) - 0.5) * v.dw * 0.20,
+      cy + v.dh * (0.035 + 0.055 * H(i, 155)));
+    g.scale(1, 0.28);
+    const grd = g.createRadialGradient(0, 0, rx * 0.60, 0, 0, rx);
+    grd.addColorStop(0, "rgba(206,232,252,0)");
+    grd.addColorStop(0.80, "rgba(206,232,252," + a.toFixed(3) + ")");
+    grd.addColorStop(1, "rgba(206,232,252,0)");
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill();
+    g.restore();
+  }
+  g.restore();
+}
+// брызги: мелкие капли взлетают над пеной и опадают
+function drawSpray(v, t, uu) {
+  const bx = v.x + v.dw * 0.40, by = v.y + v.dh * 0.465;
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 54; i++) {
+    const life = 1.1 + 0.9 * H(i, 161);
+    const ph = ((t + H(i, 162) * life * 5) % life) / life;
+    const spread = (H(i, 163) - 0.5) * v.dw * 0.26;
+    const rise = (0.05 + 0.10 * H(i, 164)) * v.dh;
+    const x = bx + spread * (0.35 + ph * 0.9) + Math.sin(t * 0.8 + i * 2) * 5 * uu;
+    const y = by - rise * 4 * ph * (1 - ph);
+    const a = 0.24 * Math.sin(Math.PI * ph) * (0.35 + 0.65 * H(i, 165));
+    g.fillStyle = "rgba(232,244,255," + a.toFixed(3) + ")";
+    g.beginPath(); g.arc(x, y, Math.max(0.6, (0.8 + 1.5 * H(i, 166)) * uu), 0, TAU); g.fill();
+  }
+  g.restore();
+}
+// блики на гладкой заводи и реке
+function drawPoolGlints(v, t, uu) {
+  const d = softDot();
+  g.save();
+  waterClip(v);
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 22; i++) {
+    const y0 = 0.53 + 0.40 * H(i, 131);
+    const x0 = 0.27 + 0.32 * H(i, 132);
+    const sw = 0.5 + 0.5 * Math.sin(t * (0.25 + 0.35 * H(i, 133)) + H(i, 134) * TAU);
+    const a = (0.028 + 0.055 * H(i, 135)) * (0.30 + 0.70 * sw);
+    const rx = (2.6 + 7.0 * H(i, 136)) * uu;
+    const ry = rx * (0.34 + 0.22 * H(i, 137));
+    const x = v.x + v.dw * x0 + Math.sin(t * 0.2 + i) * v.dw * 0.008;
+    const y = v.y + v.dh * (y0 + 0.005 * Math.sin(t * 0.55 + i * 1.7));
+    g.save();
+    g.translate(x, y);
+    g.scale(1, ry / rx);
+    g.globalAlpha = a;
+    g.drawImage(d, -rx, -rx, rx * 2, rx * 2);
+    g.restore();
+  }
+  g.restore();
+}
+// волны по глади заводи: широкие мягкие полосы медленно ползут к зрителю
+function drawSurfaceWaves(v, t, uu) {
+  const d = softDot();
+  g.save();
+  waterClip(v);
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 13; i++) {
+    const sp = 0.030 + 0.045 * H(i, 171);
+    const ph = (t * sp + H(i, 172)) % 1;
+    const x = v.x + v.dw * (0.34 + (H(i, 173) - 0.5) * 0.34
+      + 0.05 * Math.sin(t * 0.21 + i * 2.3));
+    const y = v.y + v.dh * (0.50 + ph * 0.48);
+    const rx = v.dw * (0.07 + 0.11 * H(i, 174)) * (0.7 + ph * 0.5);
+    const ry = rx * (0.06 + 0.06 * H(i, 175));
+    const a = (0.030 + 0.032 * H(i, 176)) * Math.sin(Math.PI * ph);
+    if (a < 0.004) continue;
+    g.save();
+    g.translate(x, y);
+    g.scale(1, ry / rx);
+    g.globalAlpha = a;
+    g.drawImage(d, -rx, -rx, rx * 2, rx * 2);
+    g.restore();
   }
   g.restore();
 }
@@ -1779,11 +1950,11 @@ function drawFlow(t) {
     const ux = mid + lat * hw;
     const px = ux * fw;
     const py = y * fh;
-    const len = (16 + 44 * H(i, 34)) * (0.7 + 0.6 * y);
+    const len = (10 + 30 * H(i, 34)) * (0.6 + 0.5 * y);
     const wd = 0.5 + 1.2 * H(i, 35);
     const edge = 1 - lat * lat;
-    const vfade = 1 - smooth(clamp((y - 0.55) / 0.40, 0, 1));
-    const a = (0.05 + 0.09 * H(i, 36)) * edge * vfade;
+    const vfade = 1 - smooth(clamp((y - 0.52) / 0.34, 0, 1));
+    const a = (0.05 + 0.11 * H(i, 36)) * edge * vfade;
     if (a < 0.004) continue;
     const grd = c.createLinearGradient(0, py - len, 0, py + len * 0.35);
     grd.addColorStop(0, "rgba(212,234,255,0)");
@@ -1808,38 +1979,150 @@ function drawFalls(st) {
   const port = W / Hh < 0.95;
   const v = scenePhoto(im, { zoom: z, fx: port ? 0.40 : 0.5, fy: port ? 0.42 : 0.52, ox: Math.sin(t * 0.045) * W * 0.008, oy: Math.sin(t * 0.06) * Hh * 0.005 });
 
-  drawWaterRipple(im, v, t, uu);
-  drawFlow(t);
-  g.save();
-  waterClip(v);
-  g.globalCompositeOperation = "lighter";
-  g.globalAlpha = 0.55;
-  if (FLOW_BLUR) g.filter = "blur(" + (1.4 * uu).toFixed(2) + "px)";
-  g.drawImage(flowCv, v.x, v.y, v.dw, v.dh);
-  if (FLOW_BLUR) g.filter = "none";
-  g.restore();
+  const dbg = window.__fallDbg || {};
+  if (!dbg.ripple) drawWaterRipple(im, v, t, uu);
+  if (!dbg.tex) drawWaterFlow(v, t, uu);
+  if (!dbg.sparks) {
+    drawFlow(t);
+    g.save();
+    waterClip(v);
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.60;
+    g.drawImage(flowCv, v.x, v.y, v.dw, v.dh);
+    g.restore();
+  }
+  if (!dbg.glints) drawPoolGlints(v, t, uu);
+  if (!dbg.waves) drawSurfaceWaves(v, t, uu);
+  if (!dbg.foam) drawPlungeFoam(v, t, uu);
+  if (!dbg.spray) drawSpray(v, t, uu);
   g.save();
   g.globalCompositeOperation = "lighter";
   // туман над заводью
   const baseX = v.x + v.dw * 0.40, baseY = v.y + v.dh * 0.47;
-  for (let i = 0; i < 18; i++) {
-    const ph = (t * (0.05 + 0.04 * H(i, 41)) + H(i, 42)) % 1;
-    const x = baseX + (H(i, 43) - 0.5) * v.dw * 0.40 + Math.sin(t * 0.5 + i) * 22 * uu;
-    const y = baseY - ph * v.dh * 0.16 + Math.sin(t * 0.31 + i * 2) * 8 * uu;
-    const r = (30 + 80 * H(i, 44)) * uu * (0.7 + ph * 0.6);
-    g.fillStyle = "rgba(198,222,244," + (0.024 * (1 - ph) * (0.5 + 0.5 * H(i, 45))).toFixed(3) + ")";
-    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  if (!dbg.mist) {
+    for (let i = 0; i < 26; i++) {
+      const ph = (t * (0.05 + 0.04 * H(i, 41)) + H(i, 42)) % 1;
+      const x = baseX + (H(i, 43) - 0.5) * v.dw * 0.44 + Math.sin(t * 0.5 + i) * 26 * uu;
+      const y = baseY - ph * v.dh * 0.18 + Math.sin(t * 0.31 + i * 2) * 9 * uu;
+      const r = (26 + 74 * H(i, 44)) * uu * (0.7 + ph * 0.6);
+      g.globalAlpha = 0.055 * (1 - ph) * (0.5 + 0.5 * H(i, 45));
+      g.drawImage(softDot(), x - r, y - r, r * 2, r * 2);
+    }
+    g.globalAlpha = 1;
   }
-  glowBall(v.x + v.dw * 0.46, v.y + v.dh * 0.2, v.dw * 0.4,
-    [[0, "rgba(168,206,236,0.07)"], [1, "rgba(0,0,0,0)"]]);
+  // мягкий свет на воду: каскад сверху и подсветка заводи
+  if (!dbg.glow) {
+    glowBall(v.x + v.dw * 0.46, v.y + v.dh * 0.18, v.dw * 0.42,
+      [[0, "rgba(172,210,240,0.09)"], [1, "rgba(0,0,0,0)"]]);
+    glowBall(v.x + v.dw * 0.42, v.y + v.dh * 0.52, v.dw * 0.30,
+      [[0, "rgba(174,206,236,0.06)"], [1, "rgba(0,0,0,0)"]]);
+  }
   g.restore();
 
-  hudShade(0.5);
-  sceneSnow(t, uu, 0.34);
-  ambientVignette(0.84);
+  if (!dbg.hud) {
+    hudShade(0.5);
+    sceneSnow(t, uu, 0.34);
+    ambientVignette(0.84);
+  }
 }
 
 /* ---------- звёздное небо ---------- */
+// живой занавес сияния: струи и складки рисуем в маленьком буфере и растягиваем на кадр
+let auroraCv = null, auroraCx = null;
+function auroraCurtain(v, t, uu) {
+  const aw = 360, ah = 240;
+  if (!auroraCv) {
+    auroraCv = document.createElement("canvas");
+    auroraCv.width = aw; auroraCv.height = ah;
+    auroraCx = auroraCv.getContext("2d");
+  }
+  const x = auroraCx;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, aw, ah);
+  x.globalCompositeOperation = "lighter";
+  const N = 64;
+  for (let i = 0; i < N; i++) {
+    const q = clamp((i + 0.35 * (H(i, 212) - 0.5)) / (N - 1), 0, 1);
+    // дуга повторяет диагональ сияния на фотографии: слева внизу, к середине — выше
+    const wx = 0.01 + 0.51 * q + (H(i, 208) - 0.5) * 0.03;
+    const wy = 0.60 - 0.42 * Math.pow(q, 0.8);
+    const sway = Math.sin(t * 0.23 + q * 6.5) * 0.026 + Math.sin(t * 0.105 + q * 2.1) * 0.018;
+    const hh = 0.20 + 0.30 * H(i, 201)
+      + 0.09 * Math.sin(t * (0.35 + 0.4 * H(i, 202)) + H(i, 203) * TAU);
+    const sx = (wx + sway) * aw;
+    const sy = (wy + 0.035 * Math.sin(t * 0.19 + q * 4) + 0.02 * Math.sin(t * 0.31 + q * 11)) * ah;
+    const top = sy - hh * ah;
+    // наклон струи: складки занавеса не висят строго вертикально
+    const tilt = ((H(i, 209) - 0.5) * 0.09 + 0.03 * Math.sin(t * 0.21 + i * 1.3)) * ah;
+    const band = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(q * 9.5 + t * 0.17 + 1.3));
+    const a = (0.20 + 0.30 * H(i, 204)) * band
+      * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * (0.7 + 0.9 * H(i, 205)) + H(i, 206) * TAU)));
+    if (a <= 0.012) continue;
+    const bw = 0.5 + 3.8 * Math.pow(H(i, 207), 1.5);
+    const gr = x.createLinearGradient(0, top, 0, sy + ah * 0.12);
+    gr.addColorStop(0, "rgba(66,214,146,0)");
+    gr.addColorStop(0.32, "rgba(70,238,152," + (a * 0.5).toFixed(3) + ")");
+    gr.addColorStop(0.74, "rgba(132,255,198," + a.toFixed(3) + ")");
+    gr.addColorStop(1, "rgba(60,200,140,0)");
+    x.fillStyle = gr;
+    x.beginPath();
+    x.moveTo(sx - bw / 2, top);
+    x.lineTo(sx + bw / 2, top);
+    x.lineTo(sx + tilt + bw * 0.55, sy + ah * 0.12);
+    x.lineTo(sx + tilt - bw * 0.55, sy + ah * 0.12);
+    x.closePath();
+    x.fill();
+    // светящаяся кромка внизу струи — занавес «повисает» мягкой бахромой
+    if (i % 2 === 0) {
+      const hx = sx + tilt * 0.85, hy = sy + ah * 0.02;
+      const hr = (1.2 + 2.6 * H(i, 213)) * 2;
+      const hg = x.createRadialGradient(hx, hy, 0, hx, hy, hr);
+      hg.addColorStop(0, "rgba(150,255,210," + (a * 0.55).toFixed(3) + ")");
+      hg.addColorStop(1, "rgba(60,200,140,0)");
+      x.fillStyle = hg;
+      x.beginPath(); x.arc(hx, hy, hr, 0, TAU); x.fill();
+    }
+  }
+  // мягкий полог под струями — сияние не висит полосами
+  for (let i = 0; i < 8; i++) {
+    const q = 0.04 + 0.065 * i;
+    const gx = (0.01 + 0.51 * q + Math.sin(t * 0.08 + i) * 0.02) * aw;
+    const gy = (0.58 - 0.40 * Math.pow(q, 0.8)) * ah;
+    const rr = (0.12 + 0.10 * H(i, 211)) * aw;
+    const a = 0.06 + 0.07 * (0.5 + 0.5 * Math.sin(t * 0.27 + i * 1.7));
+    const gr = x.createRadialGradient(gx, gy, 0, gx, gy, rr);
+    gr.addColorStop(0, "rgba(96,240,172," + a.toFixed(3) + ")");
+    gr.addColorStop(0.55, "rgba(80,220,160," + (a * 0.45).toFixed(3) + ")");
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = gr;
+    x.beginPath(); x.arc(gx, gy, rr, 0, TAU); x.fill();
+  }
+  x.globalCompositeOperation = "source-over";
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  g.globalAlpha = 0.66;
+  g.drawImage(auroraCv, v.x - v.dw * 0.02, v.y - v.dh * 0.015, v.dw * 1.04, v.dh * 0.72);
+  g.globalAlpha = 1;
+  g.restore();
+}
+// лунная дорожка на льду: узкие блики дрожат и переливаются
+function moonPath(v, t, uu) {
+  const mx = v.x + v.dw * 0.792, my = v.y + v.dh * 0.585;
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 22; i++) {
+    const p = i / 21;
+    const yy = my + v.dh * (0.012 + 0.40 * p);
+    const wob = Math.sin(t * (0.5 + 0.5 * H(i, 221)) + H(i, 222) * TAU);
+    const a = 0.030 * (1 - p * 0.75) * (0.35 + 0.65 * (0.5 + 0.5 * wob));
+    g.fillStyle = "rgba(206,216,244," + a.toFixed(3) + ")";
+    g.beginPath();
+    g.ellipse(mx + wob * v.dw * (0.006 + 0.012 * p), yy,
+      v.dw * (0.010 + 0.030 * H(i, 223)) * (1 - 0.25 * p), Math.max(0.7, 1.5 * uu), 0, 0, TAU);
+    g.fill();
+  }
+  g.restore();
+}
 function drawSky(st) {
   const t = st.anim, uu = UU_AMBIENT();
   const im = SCENE_IMGS.sky;
@@ -1850,6 +2133,9 @@ function drawSky(st) {
     ox: Math.sin(t * 0.016) * W * 0.02, oy: Math.sin(t * 0.011) * Hh * 0.008
   });
   const pulse = 0.5 + 0.5 * Math.sin(t * 0.23);
+
+  auroraCurtain(v, t, uu);
+  moonPath(v, t, uu);
 
   g.save();
   g.globalCompositeOperation = "lighter";
