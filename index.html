@@ -146,14 +146,35 @@ input[type="range"] { width: 100%; accent-color: var(--gold); }
 label.check { display: flex; gap: 10px; align-items: center; font-size: 0.9rem; cursor: pointer; }
 label.check input { width: 18px; height: 18px; accent-color: var(--gold); margin: 0; }
 kbd { font: 500 0.78rem var(--ui); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; color: var(--ink); }
-/* выбор экрана ожидания: виден только пока показывается «тихая» сцена */
+/* выбор экрана ожидания: всплывает, только когда курсор подходит к верхней середине */
 .scenes {
-  position: fixed; z-index: 3; left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: 4; left: 50%;
   top: calc(16px + env(safe-area-inset-top, 0px));
   display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
-  max-width: min(94vw, 56rem); padding: 0; margin: 0;
-  transition: opacity 0.5s;
+  max-width: min(94vw, 56rem); padding: 0; margin: 0; width: max-content;
+  transform: translate(-50%, -10px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.42s ease, transform 0.42s ease, visibility 0.42s;
 }
+.scenes.on { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+/* три точки-подсказки у верхней кромки: место, где меню появляется */
+.scenes-hint {
+  position: fixed; z-index: 4; left: 50%; transform: translateX(-50%);
+  top: calc(4px + env(safe-area-inset-top, 0px));
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  width: 64px; height: 28px; padding: 0; margin: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer;
+  opacity: 0.4; transition: opacity 0.3s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.scenes-hint span {
+  width: 4px; height: 4px; border-radius: 50%;
+  background: rgba(244, 224, 170, 0.9);
+  box-shadow: 0 0 7px rgba(255, 208, 130, 0.6);
+}
+.scenes-hint span:nth-child(2) { opacity: 0.66; }
+.scenes-hint:hover, .scenes-hint:focus-visible { opacity: 0.95; }
+.scenes-hint.gone { opacity: 0; pointer-events: none; }
 .scenes button {
   font-size: 0.86rem; padding: 9px 14px; border-radius: 999px; white-space: nowrap;
   background: rgba(8, 9, 16, 0.5); border-color: rgba(232, 193, 106, 0.18);
@@ -169,20 +190,27 @@ kbd { font: 500 0.78rem var(--ui); border: 1px solid var(--line); border-radius:
 @media (max-width: 560px) {
   .scenes { gap: 6px; max-width: 96vw; }
   .scenes button { font-size: 0.78rem; padding: 8px 10px; }
+  /* на узких экранах — только иконки, чтобы меню осталось в одну строку */
+  .scenes .lbl { display: none; }
+  .scenes .ico { margin-right: 0; font-size: 1.05rem; }
+  .scenes button { padding: 9px 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .gear, .scenes { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gear, .scenes, .scenes-hint { transition: none; } }
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Кремлёвские куранты","url":"https://yachinreg-eng.github.io/kuranty/","description":"Кремлёвские куранты онлайн: Спасская башня ночью, живой бой курантов по московскому времени, гимн, салют и обратный отсчёт до Нового года.","inLanguage":"ru-RU"}</script>
 </head>
 <body>
 <canvas id="scene" aria-label="Спасская башня Московского Кремля ночью, куранты показывают московское время"></canvas>
 
-<nav class="scenes" id="scenes" aria-label="Экран ожидания" hidden>
-  <button type="button" data-scene="fire" aria-pressed="true"><span class="ico" aria-hidden="true">🔥</span>Камин</button>
-  <button type="button" data-scene="falls" aria-pressed="false"><span class="ico" aria-hidden="true">💧</span>Водопад</button>
-  <button type="button" data-scene="sky" aria-pressed="false"><span class="ico" aria-hidden="true">✨</span>Звёздное небо</button>
-  <button type="button" data-scene="kuranty" aria-pressed="false"><span class="ico" aria-hidden="true">🕰</span>Куранты</button>
+<nav class="scenes" id="scenes" aria-label="Экран ожидания">
+  <button type="button" data-scene="fire" aria-pressed="true" aria-label="Камин"><span class="ico" aria-hidden="true">🔥</span><span class="lbl">Камин</span></button>
+  <button type="button" data-scene="falls" aria-pressed="false" aria-label="Лесной водопад"><span class="ico" aria-hidden="true">💧</span><span class="lbl">Водопад</span></button>
+  <button type="button" data-scene="sky" aria-pressed="false" aria-label="Звёздное небо"><span class="ico" aria-hidden="true">✨</span><span class="lbl">Звёздное небо</span></button>
+  <button type="button" data-scene="kuranty" aria-pressed="false" aria-label="Куранты"><span class="ico" aria-hidden="true">🕰️</span><span class="lbl">Куранты</span></button>
 </nav>
+<button class="scenes-hint gone" id="scenes-hint" type="button" aria-label="Показать выбор экрана ожидания">
+  <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+</button>
 
 <div class="start" id="start">
   <div class="card">
@@ -1455,6 +1483,50 @@ function setScene(key) {
   syncScenes();
 }
 
+/* меню сцен прячется в углу: оно всплывает, когда курсор подходит к верхней середине.
+   В покое оставляем три еле заметные точки — подсказку, где это меню живёт. */
+const sceneNav = document.getElementById("scenes");
+const sceneHint = document.getElementById("scenes-hint");
+const NAV_HOLD = 850;                                   // мс, пока меню висит после ухода курсора
+const navHot = { inside: false, focus: false, near: -1e9, shown: null, hintOff: null };
+function navHit(x, y) {
+  if (!sceneNav) return false;
+  const r = sceneNav.getBoundingClientRect();
+  const half = Math.max(r.width / 2 + 80, 190);
+  const top = Math.max(r.bottom + 56, 118);
+  return y >= -60 && y <= top && Math.abs(x - (r.left + r.width / 2)) < half;
+}
+window.addEventListener("pointermove", e => {
+  const near = navHit(e.clientX, e.clientY);
+  navHot.inside = near;
+  if (near) navHot.near = performance.now();
+}, { passive: true });
+window.addEventListener("pointerdown", e => {
+  // на тач-экране касание верхней середины раскрывает меню; касание мимо — закрывает
+  if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+  if (navHit(e.clientX, e.clientY)) navHot.near = performance.now() + 4000;
+  else { navHot.inside = false; navHot.near = -1e9; }
+}, { passive: true });
+if (sceneNav) {
+  sceneNav.addEventListener("pointerleave", () => { navHot.inside = false; });
+  sceneNav.addEventListener("focusin", () => { navHot.focus = true; });
+  sceneNav.addEventListener("focusout", () => { navHot.focus = false; });
+}
+if (sceneHint) sceneHint.addEventListener("click", () => { navHot.near = performance.now() + 5000; });
+function updateScenesNav(avail) {
+  const now = performance.now();
+  const want = !!avail && (navHot.inside || navHot.focus || now - navHot.near < NAV_HOLD);
+  if (want !== navHot.shown) {
+    navHot.shown = want;
+    if (sceneNav) sceneNav.classList.toggle("on", want);
+  }
+  const hintOff = !avail || want;
+  if (hintOff !== navHot.hintOff) {
+    navHot.hintOff = hintOff;
+    if (sceneHint) sceneHint.classList.toggle("gone", hintOff);
+  }
+}
+
 const UU_AMBIENT = () => Math.max(Math.min(W / 1920, Hh / 1080), 0.42);
 function glowBall(x, y, r, stops) {
   const gr = g.createRadialGradient(x, y, 0, x, y, r);
@@ -1560,42 +1632,161 @@ function sceneSnow(t, uu, amount) {
 }
 
 /* ---------- камин ---------- */
+// Огонь живёт в три слоя: полосовое дрожание самого снимка (пламя колышется),
+// мягкие языки-спрайты поверх и угли с искрами. Спрайты готовим один раз,
+// иначе каждый кадр создавал бы десятки градиентов.
+let fireKitCv = null;
+function fireKit() {
+  if (fireKitCv) return fireKitCv;
+  const mk = (r, gg, b) => {
+    const s = 96, c = document.createElement("canvas");
+    c.width = c.height = s;
+    const x = c.getContext("2d");
+    const gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, "rgba(" + r + "," + gg + "," + b + ",1)");
+    gr.addColorStop(0.40, "rgba(" + r + "," + gg + "," + b + ",0.45)");
+    gr.addColorStop(0.72, "rgba(" + r + "," + gg + "," + b + ",0.12)");
+    gr.addColorStop(1, "rgba(" + r + "," + gg + "," + b + ",0)");
+    x.fillStyle = gr; x.fillRect(0, 0, s, s);
+    return c;
+  };
+  fireKitCv = { hot: mk(255, 242, 212), warm: mk(255, 170, 84), ember: mk(255, 102, 34), smoke: mk(150, 138, 128) };
+  return fireKitCv;
+}
+function fBlob(sp, x, y, r, a) {
+  if (a < 0.003 || r < 0.4) return;
+  g.globalAlpha = a > 1 ? 1 : a;
+  g.drawImage(sp, x - r, y - r, r * 2, r * 2);
+}
+// очаги пламени: x и y основания (доли кадра), высота языка, номер для фаз
+const FIRE_TONGUES = [
+  [0.045, 0.870, 0.30, 0], [0.100, 0.862, 0.40, 1], [0.158, 0.856, 0.47, 2],
+  [0.220, 0.850, 0.43, 3], [0.285, 0.856, 0.35, 4], [0.345, 0.862, 0.26, 5],
+  [0.585, 0.884, 0.30, 6], [0.640, 0.888, 0.42, 7], [0.700, 0.894, 0.49, 8],
+  [0.762, 0.898, 0.46, 9], [0.822, 0.904, 0.40, 10], [0.884, 0.910, 0.34, 11],
+  [0.940, 0.914, 0.26, 12]
+];
+// фото тянем полосами со сдвигом: огонь дышит, но остаётся фотографией
+function fireShimmer(im, v, t, uu) {
+  const N = W < 900 ? 22 : 34, y0 = 0.03, y1 = 0.95;
+  const sc = v.dh / im.height;
+  g.save();
+  g.beginPath();
+  g.rect(v.x, v.y + v.dh * 0.015, v.dw, v.dh * 0.925);
+  g.clip();
+  for (let i = 0; i < N; i++) {
+    const f0 = y0 + (y1 - y0) * i / N;
+    const f1 = y0 + (y1 - y0) * (i + 1) / N;
+    const k = (f0 - y0) / (y1 - y0);
+    const amp = uu * (1.1 + 3.2 * Math.sin(Math.PI * Math.min(1, k * 1.05)));
+    const dx = Math.sin(f0 * 16.5 - t * 2.35) * amp + Math.sin(f0 * 5.7 - t * 0.92 + 1.7) * amp * 0.55;
+    const sy = im.height * f0, sh = im.height * (f1 - f0) + 1;
+    g.drawImage(im, 0, sy, im.width, sh, v.x + dx, v.y + sy * sc, v.dw, sh * sc);
+  }
+  g.restore();
+}
 function drawFire(st) {
   const t = st.anim, uu = UU_AMBIENT();
   const im = SCENE_IMGS.fire;
   g.fillStyle = "#0a0505"; g.fillRect(0, 0, W, Hh);
   if (!im) { ambientVignette(0.8); return; }
-  const z = 1.05 + 0.028 * Math.sin(t * 0.11) + 0.01 * Math.sin(t * 0.37);
-  const v = scenePhoto(im, { zoom: z, fx: 0.54, fy: 0.6, ox: Math.sin(t * 0.07) * W * 0.008, oy: Math.sin(t * 0.05) * Hh * 0.007 });
-  const fl = 0.72 + 0.17 * Math.sin(t * 5.9) + 0.09 * Math.sin(t * 11.3 + 1.1) + 0.06 * Math.sin(t * 19.1 + 2.4);
+  const kit = fireKit();
+  const z = 1.045 + 0.022 * Math.sin(t * 0.11) + 0.008 * Math.sin(t * 0.37);
+  const port = W / Hh < 0.95;
+  const v = scenePhoto(im, {
+    zoom: port ? z * 1.02 : z, fx: port ? 0.3 : 0.5, fy: port ? 0.52 : 0.54,
+    ox: Math.sin(t * 0.07) * W * 0.006, oy: Math.sin(t * 0.05) * Hh * 0.005
+  });
+  // общая волна «дыхания» огня и мерцание света на стенках топки
+  const breath = 0.5 + 0.3 * Math.sin(t * 0.73) + 0.2 * Math.sin(t * 1.71 + 1.3);
+  const fl = 0.74 + 0.14 * Math.sin(t * 5.9) + 0.08 * Math.sin(t * 11.3 + 1.1) + 0.05 * Math.sin(t * 19.1 + 2.4);
+
+  fireShimmer(im, v, t, uu);
 
   g.save();
   g.globalCompositeOperation = "lighter";
-  // восходящий жар над пламенем
-  for (let i = 0; i < 16; i++) {
-    const ph = (t * (0.10 + 0.07 * H(i, 51)) + H(i, 52)) % 1;
-    const x = v.x + v.dw * (0.44 + 0.30 * H(i, 53)) + Math.sin(t * 0.6 + i) * v.dw * 0.025 * ph;
-    const y = v.y + v.dh * 0.74 - ph * v.dh * 0.56;
-    const r = (26 + 74 * H(i, 54)) * uu * (0.55 + ph * 0.9);
-    const a = 0.05 * (1 - ph) * (0.55 + 0.45 * Math.sin(t * 3.1 + i * 1.7));
-    g.fillStyle = "rgba(255,152,72," + Math.max(0, a).toFixed(3) + ")";
-    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+  // языки: цепочка мягких пятен вдоль изогнутой оси, у каждого свой ритм
+  const baseR = Math.min(v.dw, v.dh) * 0.030;
+  for (const tng of FIRE_TONGUES) {
+    const fx = tng[0], fy = tng[1], hgt = tng[2], i = tng[3];
+    const ph = t * (1.45 + 0.6 * H(i, 91)) + H(i, 92) * 9;
+    const grow = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(ph * 0.82 + Math.sin(ph * 2.1) * 0.8));
+    const hh = hgt * grow * (0.88 + 0.24 * breath);
+    const bx = v.x + v.dw * fx, by = v.y + v.dh * fy;
+    const sway = Math.sin(ph * 0.63 + i * 1.3) * 0.7 + Math.sin(ph * 1.74 + i) * 0.3;
+    for (let k = 0; k <= 9; k++) {
+      const q = k / 9;
+      const x = bx + sway * v.dw * 0.020 * Math.pow(q, 1.5) + Math.sin(q * 3.4 + ph * 1.5 + i) * v.dw * 0.009 * q;
+      const y = by - v.dh * hh * (0.93 * q + 0.07 * q * Math.sin(q * 2.6 + ph));
+      const r = baseR * (1.6 - q * 0.98) * (0.76 + 0.34 * Math.sin(ph + q * 3.1));
+      const a = (0.050 + 0.040 * H(i, 93)) * (1 - q * 0.78) * grow;
+      fBlob(kit.warm, x, y, r, a);
+      if (q < 0.7) fBlob(kit.hot, x, y + v.dh * 0.004, r * 0.5, a * 0.8);
+    }
   }
+  // угли под поленьями: медленно дышат и кое-где вспыхивают
+  for (let i = 0; i < 16; i++) {
+    const ex = v.x + v.dw * (0.16 + 0.68 * H(i, 61));
+    const ey = v.y + v.dh * (0.855 + 0.06 * H(i, 62));
+    const p = 0.5 + 0.5 * Math.sin(t * (0.9 + 1.9 * H(i, 63)) + H(i, 64) * TAU);
+    fBlob(kit.ember, ex, ey, (9 + 16 * H(i, 65)) * uu * (0.7 + 0.6 * p), 0.045 + 0.09 * p * p);
+  }
+  // общий жар и свет на стенках топки
+  g.globalAlpha = 1;
   glowBall(v.x + v.dw * 0.55, v.y + v.dh * 0.62, Math.max(W, Hh) * 0.8,
     [[0, rgba(255, 126, 40, 0.12 * fl)], [0.42, rgba(214, 74, 22, 0.055 * fl)], [1, "rgba(0,0,0,0)"]]);
-  glowBall(v.x + v.dw * 0.52, v.y + v.dh * 0.86, Math.max(W, Hh) * 0.34,
-    [[0, rgba(255, 172, 86, 0.13 * fl)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(v.x + v.dw * 0.30, v.y + v.dh * 0.70, Math.max(W, Hh) * 0.30,
+    [[0, rgba(255, 168, 80, 0.10 * fl)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(v.x + v.dw * 0.78, v.y + v.dh * 0.72, Math.max(W, Hh) * 0.30,
+    [[0, rgba(255, 168, 80, 0.10 * fl)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(v.x + v.dw * 0.53, v.y + v.dh * 0.90, Math.max(W, Hh) * 0.34,
+    [[0, rgba(255, 172, 86, 0.12 * fl)], [1, "rgba(0,0,0,0)"]]);
   // искры от поленьев
-  for (let i = 0; i < 30; i++) {
-    const sp = 0.05 + H(i, 11) * 0.08;
+  for (let i = 0; i < 48; i++) {
+    const sp = 0.045 + H(i, 11) * 0.085;
     const life = (t * sp + H(i, 12)) % 1;
-    const x = v.x + v.dw * (0.34 + H(i, 13) * 0.42) + Math.sin(t * (0.9 + H(i, 14)) + H(i, 15) * TAU) * v.dw * 0.02 * (0.3 + life);
-    const y = v.y + v.dh * 0.87 - life * v.dh * 0.74;
-    const a = (1 - life) * (0.3 + 0.5 * H(i, 16)) * (0.55 + 0.45 * Math.sin(t * 7 + i * 2.1));
-    const r = (0.7 + H(i, 17) * 1.8) * uu * (1 - 0.4 * life);
-    g.fillStyle = rgba(255, 148 + 80 * H(i, 18), 66 + 70 * H(i, 18), Math.max(0.03, a));
+    const x = v.x + v.dw * (0.30 + H(i, 13) * 0.50) + Math.sin(t * (0.9 + H(i, 14)) + H(i, 15) * TAU) * v.dw * 0.022 * (0.3 + life);
+    const y = v.y + v.dh * 0.88 - life * v.dh * 0.80;
+    const a = (1 - life) * (0.28 + 0.55 * H(i, 16)) * (0.55 + 0.45 * Math.sin(t * 7 + i * 2.1));
+    const r = (0.7 + H(i, 17) * 1.9) * uu * (1 - 0.35 * life);
+    g.fillStyle = rgba(255, 150 + 78 * H(i, 18), 70 + 76 * H(i, 18), Math.max(0.03, a));
     g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, TAU); g.fill();
+    if (H(i, 19) > 0.72) fBlob(kit.hot, x, y, r * 4.6, a * 0.14);
   }
+  // раз в ~7 c из поленьев выстреливает сноп искр
+  const BP = 7, bk = Math.floor(t / BP), bu = (t % BP) / BP;
+  if (H(bk, 71) > 0.25 && bu < 0.4) {
+    const life = bu / 0.4;
+    const bx = v.x + v.dw * (0.10 + 0.80 * H(bk, 72));
+    const by = v.y + v.dh * (0.855 + 0.03 * H(bk, 73));
+    const n = 10 + Math.floor(H(bk, 74) * 8);
+    for (let i = 0; i < n; i++) {
+      const key = bk * 37 + i;
+      const ang = -Math.PI / 2 + (H(key, 75) - 0.5) * 1.7;
+      const dist = (0.06 + 0.20 * H(key, 76)) * (1 - Math.pow(1 - life, 1.7));
+      const x = bx + Math.cos(ang) * v.dw * dist;
+      const y = by + Math.sin(ang) * v.dh * dist + v.dh * 0.10 * life * life;
+      const a = (1 - life) * (0.4 + 0.5 * H(key, 77));
+      const r = (0.8 + 1.6 * H(key, 78)) * uu;
+      g.fillStyle = rgba(255, 158 + 70 * H(key, 79), 78 + 70 * H(key, 79), Math.max(0.03, a));
+      g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, TAU); g.fill();
+    }
+    fBlob(kit.warm, bx, by, v.dh * 0.05 * (1 - life), 0.18 * (1 - life));
+  }
+  g.globalAlpha = 1;
+  g.restore();
+
+  // дым: еле заметные тёплые клубы, уходящие вверх
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 7; i++) {
+    const ph = (t * (0.030 + 0.020 * H(i, 31)) + H(i, 32)) % 1;
+    const x = v.x + v.dw * (0.28 + 0.46 * H(i, 33)) + Math.sin(t * 0.24 + i) * v.dw * 0.03 * ph;
+    const y = v.y + v.dh * (0.44 - ph * 0.44);
+    const r = Math.max(v.dw, v.dh) * (0.05 + 0.07 * H(i, 34)) * (0.6 + ph * 1.1);
+    fBlob(kit.smoke, x, y, r, 0.045 * Math.sin(Math.PI * ph));
+  }
+  g.globalAlpha = 1;
   g.restore();
 
   hudShade(0.44);
@@ -1890,10 +2081,8 @@ function render() {
     screenTransform(g);
     drawAmbient(st, ambA);
   }
-  // выбор сцены виден только там, где сцена действительно показывается
-  const showScenes = started && ambA > 0.5;
-  const nav = document.getElementById("scenes");
-  if (nav && showScenes === nav.hidden) nav.hidden = !showScenes;
+  // выбор сцены прячется, пока курсор не подойдёт к верхней середине экрана
+  updateScenesNav(started && ambA > 0.5);
 }
 
 /* ============================ звук ============================ */
@@ -2424,7 +2613,10 @@ $("demo").addEventListener("click", toggleDemo);
 // выбор экрана ожидания
 document.getElementById("scenes").addEventListener("click", e => {
   const b = e.target.closest("button[data-scene]");
-  if (b) setScene(b.dataset.scene);
+  if (!b) return;
+  setScene(b.dataset.scene);
+  // с тач-экрана после выбора меню убираем — иначе оно перекроет картинку
+  if (e.pointerType === "touch" || e.pointerType === "pen") { navHot.inside = false; navHot.near = -1e9; }
 });
 $("sceneSel").addEventListener("change", e => setScene(e.target.value));
 syncScenes();
