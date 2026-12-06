@@ -146,18 +146,50 @@ input[type="range"] { width: 100%; accent-color: var(--gold); }
 label.check { display: flex; gap: 10px; align-items: center; font-size: 0.9rem; cursor: pointer; }
 label.check input { width: 18px; height: 18px; accent-color: var(--gold); margin: 0; }
 kbd { font: 500 0.78rem var(--ui); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; color: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .gear { transition: none; } }
+/* выбор экрана ожидания: виден только пока показывается «тихая» сцена */
+.scenes {
+  position: fixed; z-index: 3; left: 50%; transform: translateX(-50%);
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  max-width: min(94vw, 56rem); padding: 0; margin: 0;
+  transition: opacity 0.5s;
+}
+.scenes button {
+  font-size: 0.86rem; padding: 9px 14px; border-radius: 999px; white-space: nowrap;
+  background: rgba(8, 9, 16, 0.5); border-color: rgba(232, 193, 106, 0.18);
+  color: rgba(242, 233, 214, 0.8);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.scenes button:hover { color: var(--ink); border-color: rgba(232, 193, 106, 0.55); }
+.scenes button[aria-pressed="true"] {
+  color: var(--ink); border-color: var(--gold);
+  background: rgba(232, 193, 106, 0.16);
+}
+.scenes .ico { margin-right: 6px; }
+@media (max-width: 560px) {
+  .scenes { gap: 6px; max-width: 96vw; }
+  .scenes button { font-size: 0.78rem; padding: 8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .gear, .scenes { transition: none; } }
 </style>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Кремлёвские куранты","url":"https://yachinreg-eng.github.io/kuranty/","description":"Кремлёвские куранты онлайн: Спасская башня ночью, живой бой курантов по московскому времени, гимн, салют и обратный отсчёт до Нового года.","inLanguage":"ru-RU"}</script>
 </head>
 <body>
 <canvas id="scene" aria-label="Спасская башня Московского Кремля ночью, куранты показывают московское время"></canvas>
 
+<nav class="scenes" id="scenes" aria-label="Экран ожидания" hidden>
+  <button type="button" data-scene="fire" aria-pressed="true"><span class="ico" aria-hidden="true">🔥</span>Камин</button>
+  <button type="button" data-scene="falls" aria-pressed="false"><span class="ico" aria-hidden="true">💧</span>Водопад</button>
+  <button type="button" data-scene="sky" aria-pressed="false"><span class="ico" aria-hidden="true">✨</span>Звёздное небо</button>
+  <button type="button" data-scene="kuranty" aria-pressed="false"><span class="ico" aria-hidden="true">🕰</span>Куранты</button>
+</nav>
+
 <div class="start" id="start">
   <div class="card">
     <p class="eyebrow">Москва · Спасская башня · UTC+3</p>
     <h1>Кремлёвские куранты</h1>
     <p>Часы идут по московскому времени. В 23:59 звучит новогодняя мелодия и камера приближается к циферблату, в полночь звучат перезвон и 12 настоящих ударов, затем гимн, поздравление и салют.</p>
+    <p class="small">Весь вечер перед курантами можно смотреть спокойную сцену — камин, горный водопад или звёздное небо. За 15 минут до полуночи картинка сама вернётся к башне.</p>
     <button class="primary" id="go" type="button">Начать</button>
     <p class="credits">Фото: «<a href="https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BF%D0%B0%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%B1%D0%B0%D1%88%D0%BD%D1%8F_%D0%94%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8C_2015%D0%B3.jpg" target="_blank" rel="noopener">Спасская башня Декабрь 2015г.</a>», автор WM wm WM, CC BY-SA 4.0. Бой курантов и гимн: <a href="https://commons.wikimedia.org/wiki/File:%D0%9D%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE%D0%B4%D0%BD%D0%B5%D0%B5_%D0%BE%D0%B1%D1%80%D0%B0%D1%89%D0%B5%D0%BD%D0%B8%D0%B5_%D0%94%D0%BC%D0%B8%D1%82%D1%80%D0%B8%D1%8F_%D0%9C%D0%B5%D0%B4%D0%B2%D0%B5%D0%B4%D0%B5%D0%B2%D0%B0_31_%D0%B4%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8F_2011._Kremlin.ru.webm" target="_blank" rel="noopener">Kremlin.ru, 31.12.2011</a>, CC BY 4.0. Фотография Деда Мороза и Снегурочки в открытке любезно предоставлена автором сайта. Циферблаты, стрелки, снег и салют дорисованы.</p>
   </div>
@@ -191,6 +223,19 @@ kbd { font: 500 0.78rem var(--ui); border: 1px solid var(--line); border-radius:
     <h3>Демо</h3>
     <button type="button" id="demo">Показать полночь сейчас</button>
     <p class="hint">Время перематывается на 23:58:45: приближение камеры, перезвон, 12 ударов, мелодия, салют.</p>
+  </section>
+
+  <section>
+    <h3>Экран ожидания</h3>
+    <p class="hint">Что показывать до 23:45 по Москве. За 15 минут до полуночи кадр сам растворится в куранты: наезд на циферблат, перезвон, 12 ударов, гимн и салют.</p>
+    <label class="field">Сцена
+      <select id="sceneSel">
+        <option value="fire">Камин</option>
+        <option value="falls">Горный водопад</option>
+        <option value="sky">Звёздное небо</option>
+        <option value="kuranty">Сразу куранты (башня)</option>
+      </select>
+    </label>
   </section>
 
   <section>
@@ -1384,6 +1429,719 @@ function overlays(st) {  const uu = Math.max(Math.min(W / 1920, Hh / 1080), 0.42
   radioWidget(st, hudA, uu);
 }
 
+/* ============================ экраны ожидания ============================ */
+// До 23:45 по Москве вместо башни можно смотреть спокойную сцену: камин,
+// горный водопад или звёздное небо с северным сиянием. Ровно за 15 минут до
+// полуночи кадр растворяется в куранты, и дальше всё идёт по прежнему плану.
+const SCENE_SWITCH = 15 * 60;
+const SCENES = { fire: "Камин", falls: "Горный водопад", sky: "Звёздное небо", kuranty: "Куранты" };
+let sceneKey = Object.prototype.hasOwnProperty.call(SCENES, store.get("scene", "fire")) ? store.get("scene", "fire") : "fire";
+function sceneAlpha(st) {
+  if (sceneKey === "kuranty" || st.isNY) return 0;
+  return 1 - smooth((st.dt + SCENE_SWITCH) / 3.5);
+}
+function syncScenes() {
+  const nav = document.getElementById("scenes");
+  if (nav) nav.querySelectorAll("button[data-scene]").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.scene === sceneKey ? "true" : "false");
+  });
+  const sel = document.getElementById("sceneSel");
+  if (sel) sel.value = sceneKey;
+}
+function setScene(key) {
+  if (!Object.prototype.hasOwnProperty.call(SCENES, key) || key === sceneKey) return;
+  sceneKey = key;
+  store.set("scene", key);
+  syncScenes();
+}
+
+const UU_AMBIENT = () => Math.max(Math.min(W / 1920, Hh / 1080), 0.42);
+function glowBall(x, y, r, stops) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r);
+  for (const s of stops) gr.addColorStop(s[0], s[1]);
+  g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+// прямоугольник со скруглённым верхом — арка камина и окна
+function archPath(l, t, w, h, rad) {
+  const r = Math.min(rad, w / 2, h);
+  g.beginPath();
+  g.moveTo(l, t + h);
+  g.lineTo(l, t + r);
+  g.quadraticCurveTo(l, t, l + r, t);
+  g.lineTo(l + w - r, t);
+  g.quadraticCurveTo(l + w, t, l + w, t + r);
+  g.lineTo(l + w, t + h);
+  g.closePath();
+}
+function capsule(x, y, w, h) {
+  const r = Math.min(w, h) / 2;
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y);
+  g.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+  g.lineTo(x + r, y + h);
+  g.arc(x + r, y + r, r, Math.PI / 2, -Math.PI / 2);
+  g.closePath();
+}
+function ambientVignette(inner) {
+  const vg = g.createRadialGradient(W / 2, Hh * 0.5, Math.min(W, Hh) * 0.25, W / 2, Hh * 0.52, Math.max(W, Hh) * 0.82);
+  vg.addColorStop(0, "rgba(0,0,0,0)");
+  vg.addColorStop(0.62, "rgba(0,0,0," + inner * 0.35 + ")");
+  vg.addColorStop(1, "rgba(0,0,0," + inner + ")");
+  g.fillStyle = vg; g.fillRect(0, 0, W, Hh);
+}
+
+/* ---------- камин ---------- */
+function drawFire(st) {
+  const t = st.anim, uu = UU_AMBIENT();
+  const tall = W / Hh < 0.9;                       // телефон: камин крупным планом
+  const cx = W / 2, yb = Hh * (tall ? 1.0 : 0.94);
+  const ow = tall ? W * 1.06 : Math.min(W * 0.66, Hh * 0.74);
+  const oh = Math.min(ow * 0.94, Hh * (tall ? 0.66 : 0.58));
+  const x0 = cx - ow / 2, x1 = cx + ow / 2, yt = yb - oh;
+  const pad = ow * 0.075;
+  const rad = Math.min(ow * 0.26, oh * 0.5);
+  const flick = 0.84 + 0.10 * Math.sin(t * 5.7) * Math.sin(t * 9.1 + 1.3) + 0.06 * Math.sin(t * 15.7 + 0.4);
+
+  const wall = g.createLinearGradient(0, 0, 0, Hh);
+  wall.addColorStop(0, "#0a0707"); wall.addColorStop(0.5, "#150d09"); wall.addColorStop(1, "#1c1109");
+  g.fillStyle = wall; g.fillRect(0, 0, W, Hh);
+  glowBall(cx, yt + oh * 0.5, Math.max(W, Hh) * 0.9,
+    [[0, rgba(255, 140, 55, 0.22 * flick)], [0.35, rgba(226, 96, 38, 0.09 * flick)], [1, "rgba(0,0,0,0)"]]);
+
+  // каменный портал
+  const ol = x0 - pad * 2, or = x1 + pad * 2, ot = yt - pad, ob = Hh;
+  const stone = g.createLinearGradient(ol, ot, or, ob);
+  stone.addColorStop(0, "#2b2420"); stone.addColorStop(0.45, "#3c322b");
+  stone.addColorStop(0.8, "#2a221d"); stone.addColorStop(1, "#1b1512");
+  archPath(ol, ot, or - ol, ob - ot, rad + pad * 2);
+  g.fillStyle = stone; g.fill();
+
+  // кладка: швы и подсветка камней
+  g.save();
+  archPath(ol, ot, or - ol, ob - ot, rad + pad * 2); g.clip();
+  const bh = Math.max(11, 26 * uu), bw = Math.max(30, 68 * uu);
+  for (let row = 0, y = ot - bh; y < ob; row++, y += bh) {
+    const off = (row % 2) ? bw / 2 : 0;
+    for (let x = ol - bw + off; x < or; x += bw) {
+      const s = H(row * 977 + Math.round(x), 5);
+      g.fillStyle = "rgba(255,206,164," + (0.012 + 0.032 * s) + ")";
+      g.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+      g.strokeStyle = "rgba(0,0,0,0.34)"; g.lineWidth = 1;
+      g.strokeRect(x + 2, y + 2, bw - 4, bh - 4);
+    }
+  }
+  g.restore();
+
+  // топка
+  const ix0 = x0 + pad * 0.5, ix1 = x1 - pad * 0.5, iyt = yt + pad * 0.85, iyb = yb - pad * 0.5;
+  g.save();
+  archPath(ix0, iyt, ix1 - ix0, iyb - iyt, Math.max(0, rad - pad * 0.4)); g.clip();
+  const fb = g.createLinearGradient(0, iyt, 0, iyb);
+  fb.addColorStop(0, "#090605"); fb.addColorStop(0.55, "#170c07"); fb.addColorStop(1, "#2c1307");
+  g.fillStyle = fb; g.fillRect(ix0, iyt, ix1 - ix0, iyb - iyt);
+  // отсвет пламени на задней стенке
+  glowBall(cx, iyb - oh * 0.10, ow * 0.62,
+    [[0, rgba(255, 132, 42, 0.40 * flick)], [0.45, rgba(212, 82, 26, 0.17 * flick)], [1, "rgba(0,0,0,0)"]]);
+  // кладка внутри топки: намёк на глубину
+  const fbh = Math.max(14, 34 * uu), fbw = Math.max(40, 96 * uu);
+  for (let row = 0, y = iyt - fbh; y < iyb; row++, y += fbh) {
+    const off = (row % 2) ? fbw / 2 : 0;
+    for (let x = ix0 - fbw + off; x < ix1; x += fbw) {
+      const s = H(row * 613 + Math.round(x), 7);
+      g.fillStyle = "rgba(255,190,140," + (0.006 + 0.020 * s) + ")";
+      g.fillRect(x + 2, y + 2, fbw - 4, fbh - 4);
+      g.strokeStyle = "rgba(0,0,0,0.26)"; g.lineWidth = 1;
+      g.strokeRect(x + 2, y + 2, fbw - 4, fbh - 4);
+    }
+  }
+
+  // угли
+  const bedY = iyb - ow * 0.055;
+  glowBall(cx, bedY, ow * 0.4,
+    [[0, rgba(255, 168, 66, 0.5 * flick)], [0.45, rgba(226, 88, 26, 0.3 * flick)], [1, "rgba(0,0,0,0)"]]);
+  for (let i = 0; i < 46; i++) {
+    const a = H(i, 61) * TAU, rr = Math.sqrt(H(i, 62));
+    const ex = cx + Math.cos(a) * rr * ow * 0.30, ey = bedY + Math.sin(a) * rr * ow * 0.045;
+    const hot = 0.35 + 0.65 * Math.abs(Math.sin(t * (0.8 + H(i, 63) * 1.6) + H(i, 64) * TAU));
+    const er = (1.4 + H(i, 65) * 3.4) * uu;
+    g.fillStyle = rgba(255, 130 + 90 * hot, 50 + 60 * hot, 0.25 + 0.6 * hot);
+    g.beginPath(); g.arc(ex, ey, er, 0, TAU); g.fill();
+  }
+
+  // поленья
+  const logY = iyb - ow * 0.10, lw = ow * 0.66, lh = ow * 0.085;
+  g.save();
+  g.translate(cx - ow * 0.04, logY); g.rotate(-0.09);
+  const lg = g.createLinearGradient(0, -lh / 2, 0, lh / 2);
+  lg.addColorStop(0, "#4a3120"); lg.addColorStop(0.45, "#241509"); lg.addColorStop(1, "#632d10");
+  capsule(-lw / 2, -lh / 2, lw, lh); g.fillStyle = lg; g.fill();
+  g.strokeStyle = "rgba(0,0,0,0.4)"; g.lineWidth = Math.max(1, 1.4 * uu); g.stroke();
+  g.restore();
+  g.save();
+  g.translate(cx + ow * 0.10, logY - lh * 0.75); g.rotate(0.16);
+  capsule(-lw * 0.4, -lh * 0.42, lw * 0.8, lh * 0.84); g.fillStyle = lg; g.fill();
+  g.strokeStyle = "rgba(0,0,0,0.4)"; g.stroke();
+  g.restore();
+
+  // пламя: три слоя языков
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  const flameBase = iyb - ow * 0.07;
+  const layers = [[255, 92, 18, 0.26, 1.0, 26], [255, 150, 44, 0.24, 0.80, 20], [255, 220, 130, 0.22, 0.55, 14]];
+  const fh = Math.min(oh * 0.62, ow * 0.50);
+  for (let L = 0; L < layers.length; L++) {
+    const [cr, cg, cb, amax, hmul, count] = layers[L];
+    for (let i = 0; i < count; i++) {
+      const seed = i * 37 + L * 211;
+      const u = (i + 0.5) / count;
+      const bx = x0 + (ix1 - ix0) * (0.10 + 0.80 * u) + Math.sin(t * (0.9 + H(seed, 1) * 0.7) + seed) * ow * 0.012;
+      const sway = Math.sin(t * (1.5 + H(seed, 2) * 1.6) + H(seed, 3) * TAU) * ow * 0.055;
+      const h = fh * hmul * (0.55 + 0.45 * H(seed, 4)) * (0.80 + 0.20 * Math.sin(t * (2.2 + H(seed, 5) * 2) + seed));
+      const bw = ow * (0.026 + 0.030 * H(seed, 6)) * (0.75 + 0.45 * hmul);
+      const b0 = flameBase + (H(seed, 7) - 0.4) * ow * 0.045;
+      const gr = g.createLinearGradient(0, b0, 0, b0 - h);
+      gr.addColorStop(0, rgba(cr, cg, cb, amax));
+      gr.addColorStop(0.45, rgba(cr, cg, cb, amax * 0.58));
+      gr.addColorStop(1, rgba(cr, cg, cb, 0));
+      g.fillStyle = gr;
+      // капля: широкое основание, округлый язык, изогнутый по ветру
+      const tipX = bx + sway, tipY = b0 - h;
+      g.beginPath();
+      g.moveTo(bx - bw, b0);
+      g.bezierCurveTo(bx - bw * 1.20, b0 - h * 0.42, bx - bw * 0.62 + sway * 0.5, b0 - h * 0.78, tipX - bw * 0.30, tipY + h * 0.06);
+      g.quadraticCurveTo(tipX, tipY - h * 0.06, tipX + bw * 0.30, tipY + h * 0.06);
+      g.bezierCurveTo(bx + bw * 0.62 + sway * 0.5, b0 - h * 0.78, bx + bw * 1.20, b0 - h * 0.42, bx + bw, b0);
+      g.closePath(); g.fill();
+    }
+  }
+  // ядро пламени у поленьев: сплошное тепло, скрывает стыки языков
+  glowBall(cx, flameBase - fh * 0.10, Math.min((ix1 - ix0) * 0.52, fh * 0.95),
+    [[0, rgba(255, 236, 168, 0.34)], [0.42, rgba(255, 176, 66, 0.20)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(cx, flameBase - fh * 0.04, (ix1 - ix0) * 0.30,
+    [[0, rgba(255, 214, 120, 0.30)], [0.5, rgba(255, 148, 50, 0.16)], [1, "rgba(0,0,0,0)"]]);
+  // искры
+  for (let i = 0; i < 26; i++) {
+    const sp = 0.5 + H(i, 81) * 1.5;
+    const cycle = (t * sp * 0.4 + H(i, 82)) % 1;
+    const sy = flameBase - cycle * fh * 1.1;
+    const sx = cx + (H(i, 83) - 0.5) * ow * 0.7 + Math.sin(t * 2 + i) * ow * 0.03 * cycle;
+    const sa = (1 - cycle) * 0.7;
+    g.fillStyle = rgba(255, 190 + 50 * (1 - cycle), 110, sa);
+    g.beginPath(); g.arc(sx, sy, (1 + 2 * (1 - cycle)) * uu, 0, TAU); g.fill();
+  }
+  g.restore();
+  g.restore();
+
+  // каминная полка
+  const shelfY = yt - pad * 0.7;
+  const sg = g.createLinearGradient(0, shelfY - 16 * uu, 0, shelfY + 8 * uu);
+  sg.addColorStop(0, "#4a3b31"); sg.addColorStop(0.5, "#332820"); sg.addColorStop(1, "#221a15");
+  g.fillStyle = sg;
+  g.fillRect(ol - pad * 0.4, shelfY - 16 * uu, (or - ol) + pad * 0.8, 22 * uu);
+
+  // свечи на полке
+  for (const s of [-1, 1]) {
+    const cxx = cx + s * ow * 0.40, chh = Math.min(Hh * 0.11, ow * 0.20), cw = Math.max(9, ow * 0.032);
+    const cg = g.createLinearGradient(cxx - cw / 2, 0, cxx + cw / 2, 0);
+    cg.addColorStop(0, "#8d7554"); cg.addColorStop(0.45, "#e6d3ae"); cg.addColorStop(1, "#7d6748");
+    g.fillStyle = cg;
+    g.fillRect(cxx - cw / 2, shelfY - chh, cw, chh);
+    g.fillStyle = "rgba(0,0,0,0.25)";
+    g.fillRect(cxx - cw / 2, shelfY - chh, cw, 3 * uu);
+    // фитиль и огонёк
+    const fy = shelfY - chh - 5 * uu, fl = 0.75 + 0.25 * Math.sin(t * 9 + s * 2.1);
+    glowBall(cxx, fy - 8 * uu, 34 * uu, [[0, rgba(255, 170, 70, 0.30 * fl)], [0.5, rgba(255, 120, 40, 0.10 * fl)], [1, "rgba(0,0,0,0)"]]);
+    g.fillStyle = rgba(255, 226, 150, 0.95);
+    g.beginPath();
+    g.ellipse(cxx, fy - 7 * uu, 3.4 * uu, (8 + 2 * fl) * uu, 0, 0, TAU);
+    g.fill();
+  }
+
+  // гирлянда над полкой
+  const gx0 = ol, gx1 = or, gy = shelfY - Math.min(Hh * 0.20, ow * 0.34);
+  const sag = Math.min(Hh * 0.06, ow * 0.11);
+  g.strokeStyle = "rgba(60,48,38,0.8)"; g.lineWidth = Math.max(1, 1.2 * uu);
+  g.beginPath();
+  g.moveTo(gx0, gy);
+  g.quadraticCurveTo((gx0 + gx1) / 2, gy + sag * 2.1, gx1, gy);
+  g.stroke();
+  const bulbs = 15;
+  for (let i = 1; i < bulbs; i++) {
+    const u = i / bulbs, o = 1 - u;
+    const bx = o * o * gx0 + 2 * o * u * ((gx0 + gx1) / 2) + u * u * gx1;
+    const by = o * o * gy + 2 * o * u * (gy + sag * 2.1) + u * u * gy;
+    const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * 1.6 + i * 1.9));
+    const col = i % 3 === 0 ? [255, 168, 96] : i % 3 === 1 ? [255, 224, 150] : [255, 132, 84];
+    glowBall(bx, by, 20 * uu, [[0, rgba(col[0], col[1], col[2], 0.35 * tw)], [1, "rgba(0,0,0,0)"]]);
+    g.fillStyle = rgba(col[0], col[1], col[2], 0.55 + 0.45 * tw);
+    g.beginPath(); g.arc(bx, by, 2.6 * uu, 0, TAU); g.fill();
+  }
+
+  // часы на полке
+  const pr = Math.min(Hh * 0.062, ow * 0.10), pxx = cx, pyy = shelfY - pr * 1.05;
+  g.fillStyle = "#241b14";
+  g.beginPath(); g.arc(pxx, pyy, pr * 1.12, 0, TAU); g.fill();
+  const face = g.createRadialGradient(pxx - pr * 0.3, pyy - pr * 0.35, pr * 0.1, pxx, pyy, pr);
+  face.addColorStop(0, "#f6ecd6"); face.addColorStop(1, "#cbb894");
+  g.fillStyle = face;
+  g.beginPath(); g.arc(pxx, pyy, pr, 0, TAU); g.fill();
+  g.strokeStyle = "rgba(70,52,32,0.55)"; g.lineWidth = Math.max(1, pr * 0.06);
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * TAU - Math.PI / 2;
+    g.beginPath();
+    g.moveTo(pxx + Math.cos(a) * pr * 0.80, pyy + Math.sin(a) * pr * 0.80);
+    g.lineTo(pxx + Math.cos(a) * pr * 0.92, pyy + Math.sin(a) * pr * 0.92);
+    g.stroke();
+  }
+  g.strokeStyle = "#2b2118"; g.lineCap = "round";
+  g.lineWidth = Math.max(1.6, pr * 0.11);
+  g.beginPath(); g.moveTo(pxx, pyy);
+  g.lineTo(pxx + Math.cos(st.hourA - Math.PI / 2) * pr * 0.52, pyy + Math.sin(st.hourA - Math.PI / 2) * pr * 0.52);
+  g.stroke();
+  g.lineWidth = Math.max(1, pr * 0.07);
+  g.beginPath(); g.moveTo(pxx, pyy);
+  g.lineTo(pxx + Math.cos(st.minuteA - Math.PI / 2) * pr * 0.76, pyy + Math.sin(st.minuteA - Math.PI / 2) * pr * 0.76);
+  g.stroke();
+  g.lineCap = "butt";
+  g.fillStyle = "#2b2118";
+  g.beginPath(); g.arc(pxx, pyy, pr * 0.08, 0, TAU); g.fill();
+
+  ambientVignette(0.78);
+}
+
+/* ---------- горный водопад ---------- */
+function drawFalls(st) {
+  const t = st.anim, uu = UU_AMBIENT();
+  const skyG = g.createLinearGradient(0, 0, 0, Hh * 0.85);
+  skyG.addColorStop(0, "#03050d"); skyG.addColorStop(0.42, "#08131f");
+  skyG.addColorStop(0.72, "#14303c"); skyG.addColorStop(1, "#0b1c24");
+  g.fillStyle = skyG; g.fillRect(0, 0, W, Hh);
+
+  // звёзды
+  for (let i = 0; i < 200; i++) {
+    const x = H(i, 21) * W, y = H(i, 22) * Hh * 0.58;
+    const tw = Math.pow(Math.abs(Math.sin(t * (0.35 + H(i, 23) * 1.2) + H(i, 24) * TAU)), 3);
+    g.fillStyle = "rgba(214,228,255," + (0.10 + 0.55 * tw * (1 - y / (Hh * 0.62))) + ")";
+    g.beginPath(); g.arc(x, y, (0.6 + H(i, 25) * 1.5) * uu, 0, TAU); g.fill();
+  }
+
+  // луна
+  const mx = W * 0.80, my = Hh * 0.14, mr = Math.min(W, Hh) * 0.031;
+  glowBall(mx, my, mr * 7, [[0, "rgba(188,214,255,0.20)"], [0.28, "rgba(150,186,236,0.07)"], [1, "rgba(0,0,0,0)"]]);
+  g.fillStyle = "rgba(234,242,255,0.95)";
+  g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.fill();
+  g.fillStyle = "rgba(186,202,228,0.22)";
+  for (const [ox, oy, rr] of [[-0.28, -0.18, 0.30], [0.22, -0.34, 0.19], [0.34, 0.26, 0.24], [-0.12, 0.44, 0.16]]) {
+    g.beginPath(); g.arc(mx + ox * mr, my + oy * mr, rr * mr, 0, TAU); g.fill();
+  }
+
+  // горы вдали
+  function ridge(baseY, amp, color, seed, freq) {
+    g.beginPath(); g.moveTo(-20, Hh + 10);
+    const n = 70;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, x = -20 + (W + 40) * u;
+      const y = baseY - amp * (0.42 + 0.58 * (0.5 + 0.5 * Math.sin(u * freq + seed) * Math.cos(u * freq * 0.37 + seed * 0.8)));
+      g.lineTo(x, y);
+    }
+    g.lineTo(W + 20, Hh + 10); g.closePath();
+    g.fillStyle = color; g.fill();
+  }
+  ridge(Hh * 0.72, Hh * 0.17, "#0d2030", 0.7, 5.1);
+  ridge(Hh * 0.80, Hh * 0.12, "#09131c", 2.1, 7.6);
+
+  // скала: стена с фасетками, подсвеченная луной справа
+  const fx = W * 0.5;
+  const N = 26, topAt = [];
+  const ridgeY = u => Hh * (0.345 + 0.045 * Math.sin(u * 8.1 + 0.7) + 0.030 * Math.sin(u * 15.7 + 2.2));
+  for (let i = 0; i <= N; i++) topAt.push(ridgeY(i / N));
+  g.save();
+  g.beginPath();
+  g.moveTo(-10, Hh + 10);
+  for (let i = 0; i <= N; i++) g.lineTo(-10 + (W + 20) * (i / N), topAt[i]);
+  g.lineTo(W + 10, Hh + 10);
+  g.closePath();
+  g.clip();
+  const rock = g.createLinearGradient(W * 0.15, Hh * 0.3, W * 0.95, Hh);
+  rock.addColorStop(0, "#13222c"); rock.addColorStop(0.5, "#0b151c"); rock.addColorStop(1, "#050a0d");
+  g.fillStyle = rock; g.fillRect(-10, Hh * 0.2, W + 20, Hh);
+  // фасетки камня: справа светлее, у подножия темнее
+  for (let i = 0; i < 120; i++) {
+    const u = H(i, 91), v = H(i, 92);
+    const qx = u * W, qy = Hh * (0.33 + 0.62 * v);
+    const sw = W * (0.018 + 0.045 * H(i, 93)), sh = Hh * (0.025 + 0.075 * H(i, 94));
+    const lit = (0.35 + 0.65 * u) * (1 - 0.6 * v);
+    const al = (0.010 + 0.030 * lit) * (0.45 + 0.55 * H(i, 95));
+    g.beginPath();
+    g.moveTo(qx, qy);
+    g.lineTo(qx + sw, qy + sh * 0.26);
+    g.lineTo(qx + sw * 0.84, qy + sh);
+    g.lineTo(qx + sw * 0.05, qy + sh * 0.70);
+    g.closePath();
+    g.fillStyle = "rgba(126,170,204," + al + ")";
+    g.fill();
+  }
+  // снег на гребне
+  for (let i = 0; i < N; i++) {
+    const x0 = -10 + (W + 20) * (i / N), x1 = -10 + (W + 20) * ((i + 1) / N);
+    const y0 = topAt[i], y1 = topAt[i + 1];
+    g.fillStyle = "rgba(198,224,242," + (0.05 + 0.11 * H(i, 96)) + ")";
+    g.beginPath();
+    g.moveTo(x0, y0); g.lineTo(x1, y1);
+    g.lineTo(x1, y1 + Hh * (0.008 + 0.013 * H(i, 97)));
+    g.lineTo(x0, y0 + Hh * (0.012 + 0.020 * H(i, 98)));
+    g.closePath(); g.fill();
+  }
+  g.restore();
+  // подсветка гребня луной
+  g.strokeStyle = "rgba(140,186,216,0.17)"; g.lineWidth = Math.max(1.2, 2 * uu);
+  g.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const x = -10 + (W + 20) * (i / N);
+    if (i) g.lineTo(x, topAt[i]); else g.moveTo(x, topAt[i]);
+  }
+  g.stroke();
+
+  // вода: узкая у кромки, широкая и светлая у подножия
+  const wtop = Math.min(W * 0.052, Hh * 0.055);
+  const wy0 = Hh * 0.335, wy1 = Hh * 0.815;
+  const botHalf = wtop * 1.75;
+  const wx0 = fx - wtop / 2, wx1 = fx + wtop / 2;
+  g.save();
+  g.beginPath();
+  g.moveTo(wx0, wy0);
+  g.quadraticCurveTo(fx - wtop * 1.0, mix(wy0, wy1, 0.55), fx - botHalf, wy1);
+  g.lineTo(fx + botHalf, wy1);
+  g.quadraticCurveTo(fx + wtop * 1.0, mix(wy0, wy1, 0.55), wx1, wy0);
+  g.closePath();
+  g.clip();
+  const wg = g.createLinearGradient(0, wy0, 0, wy1);
+  wg.addColorStop(0, "rgba(198,224,240,0.40)");
+  wg.addColorStop(0.30, "rgba(176,208,232,0.32)");
+  wg.addColorStop(0.74, "rgba(202,228,244,0.46)");
+  wg.addColorStop(1, "rgba(240,250,255,0.85)");
+  g.fillStyle = wg; g.fillRect(fx - botHalf * 1.3, wy0, botHalf * 2.6, wy1 - wy0);
+  // мягкие края: вода читается как поток, а не как трапеция
+  const eg = g.createLinearGradient(fx - botHalf, 0, fx + botHalf, 0);
+  eg.addColorStop(0, "rgba(5,11,15,0.80)"); eg.addColorStop(0.28, "rgba(5,11,15,0)");
+  eg.addColorStop(0.72, "rgba(5,11,15,0)"); eg.addColorStop(1, "rgba(5,11,15,0.80)");
+  g.fillStyle = eg; g.fillRect(fx - botHalf, wy0, botHalf * 2, wy1 - wy0);
+  // струи
+  for (let i = 0; i < 130; i++) {
+    const d = H(i, 101);
+    const half = mix(wtop * 0.5, botHalf, d);
+    const sx = fx + (H(i, 102) - 0.5) * 2 * half;
+    const sp = 0.5 + H(i, 103) * 1.1;
+    const len = (0.05 + H(i, 104) * 0.13) * (wy1 - wy0);
+    const pos = ((t * sp * 0.5 + H(i, 105)) % 1) * (wy1 - wy0 + len) - len;
+    const sy = wy0 + pos;
+    const sl = g.createLinearGradient(0, sy, 0, sy + len);
+    sl.addColorStop(0, "rgba(255,255,255,0)");
+    sl.addColorStop(0.45, "rgba(255,255,255," + (0.12 + 0.20 * H(i, 106)) + ")");
+    sl.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = sl;
+    g.fillRect(sx, sy, (1 + 2.6 * H(i, 107)) * uu, len);
+  }
+  // тёмные нити, чтобы вода не сливалась в «молоко»
+  for (let i = 0; i < 26; i++) {
+    const d = H(i, 111);
+    const half = mix(wtop * 0.5, botHalf, d);
+    const sx = fx + (H(i, 112) - 0.5) * 2 * half;
+    g.fillStyle = "rgba(20,44,60," + (0.09 + 0.13 * H(i, 113)) + ")";
+    g.fillRect(sx, wy0, (1 + 2.4 * H(i, 114)) * uu, wy1 - wy0);
+  }
+  // вода растворяется в тумане у чаши, без жёсткого среза
+  const fadeB = g.createLinearGradient(0, wy1 - Hh * 0.16, 0, wy1 + 4);
+  fadeB.addColorStop(0, "rgba(9,17,22,0)");
+  fadeB.addColorStop(0.55, "rgba(9,17,22,0.55)");
+  fadeB.addColorStop(1, "rgba(9,17,22,0.95)");
+  g.fillStyle = fadeB;
+  g.fillRect(fx - botHalf * 1.2, wy1 - Hh * 0.16, botHalf * 2.4, Hh * 0.16 + 4);
+  g.restore();
+  glowBall(fx, wy0 + 3 * uu, wtop * 2.3, [[0, "rgba(238,250,255,0.26)"], [1, "rgba(0,0,0,0)"]]);
+  g.fillStyle = "rgba(240,251,255,0.58)";
+  g.beginPath(); g.ellipse(fx, wy0 + 2 * uu, wtop * 0.58, 4.5 * uu, 0, 0, TAU); g.fill();
+  // выступы камня по бокам кромки
+  for (const s of [-1, 1]) {
+    const lx = fx + s * wtop * 0.44;
+    g.beginPath();
+    g.moveTo(lx - s * wtop * 0.14, wy0 - Hh * 0.024);
+    g.lineTo(lx + s * wtop * 0.30, wy0 + Hh * 0.004);
+    g.lineTo(lx + s * wtop * 0.16, wy0 + Hh * 0.034);
+    g.lineTo(lx - s * wtop * 0.02, wy0 + Hh * 0.018);
+    g.closePath();
+    g.fillStyle = "rgba(12,23,31,0.95)"; g.fill();
+    g.strokeStyle = "rgba(150,192,220,0.22)"; g.lineWidth = Math.max(1, 1.4 * uu); g.stroke();
+  }
+  // пена у подножия
+  const foam = g.createRadialGradient(fx, wy1, 0, fx, wy1, botHalf * 2.2);
+  foam.addColorStop(0, "rgba(242,251,255,0.62)");
+  foam.addColorStop(0.4, "rgba(206,232,246,0.22)");
+  foam.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = foam;
+  g.beginPath(); g.ellipse(fx, wy1, botHalf * 2.2, botHalf * 0.68, 0, 0, TAU); g.fill();
+  // брызги
+  for (let i = 0; i < 48; i++) {
+    const ph = (t * (0.5 + H(i, 41) * 0.9) + H(i, 42)) % 1;
+    const sx = fx + (H(i, 43) - 0.5) * botHalf * 2.8 * (0.4 + ph);
+    const sy = wy1 - ph * botHalf * 1.7 - H(i, 44) * botHalf * 0.3;
+    g.fillStyle = "rgba(232,246,255," + (0.45 * (1 - ph)) + ")";
+    g.beginPath(); g.arc(sx + Math.sin(ph * 6 + i) * botHalf * 0.2, sy, (0.8 + 2 * H(i, 45)) * uu, 0, TAU); g.fill();
+  }
+  // туман над чашей
+  for (let i = 0; i < 4; i++) {
+    const ph = (t * 0.03 + i * 0.25) % 1;
+    glowBall(fx + Math.sin(t * 0.25 + i * 2) * botHalf * 0.9, wy1 - ph * Hh * 0.10, botHalf * (1.5 + i * 0.5),
+      [[0, "rgba(206,232,246," + (0.05 * (1 - ph)) + ")"], [1, "rgba(0,0,0,0)"]]);
+  }
+
+  // чаша: отражения и рябь
+  const py = Hh * 0.858, prx = Math.min(W * 0.30, Hh * 0.52), pry = Hh * 0.058;
+  const pool = g.createLinearGradient(0, py - pry, 0, py + pry);
+  pool.addColorStop(0, "rgba(18,46,60,0.96)"); pool.addColorStop(0.5, "rgba(9,26,36,0.97)"); pool.addColorStop(1, "rgba(5,14,20,0.98)");
+  g.fillStyle = pool;
+  g.beginPath(); g.ellipse(fx, py, prx, pry, 0, 0, TAU); g.fill();
+  g.save();
+  g.beginPath(); g.ellipse(fx, py, prx, pry, 0, 0, TAU); g.clip();
+  // общий блик от водопада, гаснущий к дальнему и ближнему краю
+  glowBall(fx, py + pry * 0.10, botHalf * 2.4,
+    [[0, "rgba(196,230,248,0.20)"], [0.55, "rgba(170,212,238,0.07)"], [1, "rgba(0,0,0,0)"]]);
+  // горизонтальные блики-рябь вместо вертикального «частокола»
+  for (let i = 0; i < 34; i++) {
+    const u = H(i, 51), v = H(i, 55);
+    const yy = py - pry * 0.55 + v * pry * 1.25;
+    const depth = 1 - Math.abs(v - 0.45) / 0.8;
+    const ww = botHalf * (0.30 + 0.95 * u) * Math.sqrt(Math.max(0, 1 - Math.pow((yy - py) / pry, 2))) * 1.6;
+    const sxx = fx + (H(i, 56) - 0.5) * botHalf * 1.5;
+    g.fillStyle = "rgba(208,236,252," + (0.05 + 0.10 * Math.abs(Math.sin(t * (0.7 + H(i, 52)) + i)) * depth) + ")";
+    g.beginPath(); g.ellipse(sxx, yy, ww, Math.max(1, 1.6 * uu), 0, 0, TAU); g.fill();
+  }
+  for (let i = 0; i < 5; i++) {
+    const ph = ((t * 0.22 + i * 0.2) % 1);
+    g.strokeStyle = "rgba(198,228,246," + (0.15 * (1 - ph)) + ")";
+    g.lineWidth = Math.max(1, 1.4 * uu);
+    g.beginPath(); g.ellipse(fx, py + pry * 0.15, prx * 0.10 + ph * prx * 0.55, pry * 0.10 + ph * pry * 0.45, 0, 0, TAU); g.stroke();
+  }
+  g.restore();
+
+  // передний план: тёмный берег, ели, избушка с тёплым окном
+  g.fillStyle = "#03070a";
+  g.beginPath();
+  g.moveTo(-10, Hh + 10);
+  g.lineTo(-10, Hh * 0.935);
+  g.quadraticCurveTo(W * 0.12, Hh * 0.895, W * 0.32, Hh * 0.952);
+  g.lineTo(W * 0.68, Hh * 0.952);
+  g.quadraticCurveTo(W * 0.88, Hh * 0.895, W + 10, Hh * 0.935);
+  g.lineTo(W + 10, Hh + 10);
+  g.closePath(); g.fill();
+
+  const pines = [[0.045, 0.30, 0.034], [0.115, 0.22, 0.024], [0.935, 0.27, 0.030], [0.982, 0.20, 0.022]];
+  for (const [px, ph, pw] of pines) {
+    const bx = W * px, by = Hh * 0.945, top = by - Hh * ph;
+    g.fillStyle = "#040a0d";
+    g.beginPath(); g.moveTo(bx - W * pw / 2, by);
+    g.lineTo(bx, top); g.lineTo(bx + W * pw / 2, by); g.closePath(); g.fill();
+    for (let k = 2; k <= 3; k++) {
+      const yy = top + (by - top) * (k / 4), ww = W * pw * (k / 4) * 0.95;
+      g.beginPath(); g.moveTo(bx - ww, yy); g.lineTo(bx, yy - Hh * ph * 0.28); g.lineTo(bx + ww, yy); g.closePath(); g.fill();
+    }
+  }
+
+  // избушка на правом берегу: единственное тёплое пятно
+  const hx = W * 0.775, hy = Hh * 0.948, hw = Math.min(W * 0.062, Hh * 0.085), hh = hw * 0.58;
+  const warm = 0.82 + 0.18 * Math.sin(t * 1.9);
+  glowBall(hx, hy - hh * 0.35, hw * 2.8, [[0, "rgba(255,176,92," + 0.20 * warm + ")"], [1, "rgba(0,0,0,0)"]]);
+  if (hw > 2) {
+    g.fillStyle = "#060d11";
+    g.fillRect(hx - hw / 2, hy - hh, hw, hh);
+    g.beginPath();
+    g.moveTo(hx - hw * 0.64, hy - hh); g.lineTo(hx, hy - hh * 1.62); g.lineTo(hx + hw * 0.64, hy - hh);
+    g.closePath(); g.fill();
+    // окно
+    g.fillStyle = "rgba(255,198,112," + (0.72 + 0.24 * warm) + ")";
+    g.fillRect(hx - hw * 0.12, hy - hh * 0.74, hw * 0.24, hh * 0.24);
+    // труба и дым
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.09 + i * 0.33) % 1;
+      glowBall(hx + hw * 0.22 + Math.sin(ph * 3.4) * hw * 0.28, hy - hh * 1.65 - ph * Hh * 0.10, hw * (0.45 + ph * 0.9),
+        [[0, "rgba(168,188,204," + (0.06 * (1 - ph)) + ")"], [1, "rgba(0,0,0,0)"]]);
+    }
+  }
+
+  ambientVignette(0.82);
+}
+
+/* ---------- звёздное небо и северное сияние ---------- */
+function drawSky(st) {
+  const t = st.anim, uu = UU_AMBIENT();
+  const bg = g.createLinearGradient(0, 0, 0, Hh);
+  bg.addColorStop(0, "#02030a"); bg.addColorStop(0.42, "#05101c");
+  bg.addColorStop(0.74, "#08202c"); bg.addColorStop(1, "#040a10");
+  g.fillStyle = bg; g.fillRect(0, 0, W, Hh);
+
+  // млечный путь
+  g.save();
+  g.translate(W * 0.52, Hh * 0.33); g.rotate(-0.44);
+  const mw = g.createLinearGradient(0, -Hh * 0.15, 0, Hh * 0.15);
+  mw.addColorStop(0, "rgba(120,150,220,0)"); mw.addColorStop(0.5, "rgba(138,164,228,0.11)");
+  mw.addColorStop(1, "rgba(120,150,220,0)");
+  g.fillStyle = mw; g.fillRect(-W, -Hh * 0.15, W * 2, Hh * 0.30);
+  g.restore();
+
+  // звёзды
+  for (let i = 0; i < 260; i++) {
+    const x = H(i, 11) * W, y = Math.pow(H(i, 12), 1.25) * Hh * 0.82;
+    const tw = Math.pow(Math.abs(Math.sin(t * (0.3 + H(i, 13) * 1.4) + H(i, 14) * TAU)), 2);
+    const bright = H(i, 15) > 0.94;
+    const a = 0.16 + 0.62 * tw * (1 - y / (Hh * 0.9));
+    g.fillStyle = "rgba(232,240,255," + a + ")";
+    g.beginPath(); g.arc(x, y, (0.5 + H(i, 16) * 1.3) * (bright ? 1.7 : 1) * uu, 0, TAU); g.fill();
+    if (bright) glowBall(x, y, 9 * uu, [[0, "rgba(210,230,255,0.22)"], [1, "rgba(0,0,0,0)"]]);
+  }
+
+  // северное сияние
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  const bands = 6, steps = 82;
+  for (let b = 0; b < bands; b++) {
+    const x0 = W * (-0.05 + b * 0.055), x1 = x0 + W * (0.42 + 0.1 * H(b, 21));
+    const yBase = Hh * (0.50 + b * 0.045);
+    const col = b % 3 === 0 ? [110, 240, 190] : b % 3 === 1 ? [90, 200, 235] : [150, 150, 245];
+    for (let i = 0; i < steps; i++) {
+      const u = i / steps, x = mix(x0, x1, u);
+      const w1 = 0.5 + 0.5 * Math.sin(u * 6.6 + t * 0.16 + b * 1.9);
+      const w2 = 0.5 + 0.5 * Math.sin(u * 15.0 - t * 0.30 + b * 2.7);
+      const h = Hh * (0.13 + 0.24 * w1 * w1) * (0.6 + 0.4 * w2);
+      const al = (0.035 + 0.075 * w1 * w2) * (1 - b / (bands + 2));
+      const gg = g.createLinearGradient(0, yBase, 0, yBase - h);
+      gg.addColorStop(0, rgba(col[0], col[1], col[2], 0));
+      gg.addColorStop(0.45, rgba(col[0], col[1], col[2], al));
+      gg.addColorStop(1, rgba(col[0], col[1], col[2], 0));
+      g.fillStyle = gg;
+      g.fillRect(x, yBase - h, (W / steps) * 1.7, h);
+    }
+  }
+  g.restore();
+
+  // холмы
+  function hill(baseY, amp, color, seed, freq) {
+    g.beginPath(); g.moveTo(-20, Hh + 10);
+    const n = 60;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, x = -20 + (W + 40) * u;
+      g.lineTo(x, baseY - amp * (0.5 + 0.5 * Math.sin(u * freq + seed) * Math.cos(u * freq * 0.5 + seed * 1.4)));
+    }
+    g.lineTo(W + 20, Hh + 10); g.closePath();
+    g.fillStyle = color; g.fill();
+  }
+  hill(Hh * 0.80, Hh * 0.05, "#071620", 1.2, 4.2);
+  hill(Hh * 0.87, Hh * 0.04, "#050e14", 3.4, 6.8);
+
+  // домик с тёплым окном
+  const hx = W * 0.755, hy = Hh * 0.815, hw = Math.min(W * 0.042, Hh * 0.075), hh = hw * 0.62;
+  const warm = 0.8 + 0.2 * Math.sin(t * 2.1);
+  glowBall(hx, hy - hh * 0.2, hw * 3.4, [[0, "rgba(255,178,92," + 0.16 * warm + ")"], [1, "rgba(0,0,0,0)"]]);
+  g.fillStyle = "#050c10";
+  g.fillRect(hx - hw / 2, hy - hh, hw, hh);
+  g.beginPath(); g.moveTo(hx - hw * 0.62, hy - hh); g.lineTo(hx, hy - hh * 1.55); g.lineTo(hx + hw * 0.62, hy - hh);
+  g.closePath(); g.fill();
+  g.fillStyle = "rgba(255,196,110," + (0.75 + 0.2 * warm) + ")";
+  g.fillRect(hx - hw * 0.10, hy - hh * 0.78, hw * 0.2, hh * 0.20);
+  // дымок
+  for (let i = 0; i < 3; i++) {
+    const ph = (t * 0.10 + i * 0.33) % 1;
+    glowBall(hx + Math.sin(ph * 3.2) * hw * 0.3, hy - hh * 1.6 - ph * Hh * 0.12, hw * (0.5 + ph * 0.9),
+      [[0, "rgba(160,180,196," + 0.06 * (1 - ph) + ")"], [1, "rgba(0,0,0,0)"]]);
+  }
+
+  // ёлки по холмам
+  const pines = [[0.08, 0.14, 0.028], [0.155, 0.10, 0.020], [0.235, 0.12, 0.024], [0.34, 0.085, 0.017],
+    [0.52, 0.10, 0.020], [0.62, 0.14, 0.026], [0.88, 0.12, 0.022], [0.955, 0.095, 0.018]];
+  for (const [px, ph, pw] of pines) {
+    const bx = W * px, by = Hh * (0.885 - Hh * 0.0), top = by - Hh * ph;
+    g.fillStyle = "#030a0e";
+    g.beginPath(); g.moveTo(bx - W * pw, by); g.lineTo(bx, top); g.lineTo(bx + W * pw, by); g.closePath(); g.fill();
+    for (let k = 2; k <= 3; k++) {
+      const yy = top + (by - top) * (k / 4), ww = W * pw * (k / 3.4);
+      g.beginPath(); g.moveTo(bx - ww, yy); g.lineTo(bx, yy - Hh * ph * 0.3); g.lineTo(bx + ww, yy); g.closePath(); g.fill();
+    }
+  }
+
+  // падающая звезда
+  const period = 7.5, k = Math.floor(t / period), u = (t % period) / period;
+  if (H(k, 71) > 0.45 && u < 0.34) {
+    const p = u / 0.34;
+    const sx0 = W * (0.12 + H(k, 72) * 0.55), sy0 = Hh * (0.06 + H(k, 73) * 0.18);
+    const len = W * 0.16, ang = 0.30;
+    const x = sx0 + Math.cos(ang) * len * p, y = sy0 + Math.sin(ang) * len * p;
+    for (let i = 0; i < 14; i++) {
+      const q = i / 14;
+      g.fillStyle = "rgba(226,238,255," + (0.5 * (1 - q) * (1 - p)) + ")";
+      g.beginPath();
+      g.arc(x - Math.cos(ang) * len * 0.22 * q, y - Math.sin(ang) * len * 0.22 * q, (1.8 - 1.2 * q) * uu, 0, TAU);
+      g.fill();
+    }
+    glowBall(x, y, 16 * uu, [[0, "rgba(226,238,255," + 0.5 * (1 - p) + ")"], [1, "rgba(0,0,0,0)"]]);
+  }
+
+  ambientVignette(0.72);
+}
+
+/* ---------- сцена и подписи ---------- */
+function drawAmbient(st, a) {
+  g.save();
+  g.globalAlpha = a;
+  if (sceneKey === "fire") drawFire(st);
+  else if (sceneKey === "falls") drawFalls(st);
+  else drawSky(st);
+  g.restore();
+  ambientHud(st, a);
+  ambientCaption(st);
+}
+
+function ambientHud(st, a) {
+  if (!started) return;
+  // свой HUD гаснет до того, как включится HUD башни: за 30 c до 23:45
+  const aa = a * (1 - smooth((st.dt + 930) / 24));
+  if (aa < 0.02) return;
+  const uu = UU_AMBIENT(), left = 56 * uu;
+  // на телефоне блок уводим наверх: внизу языки пламени и пена
+  const tall = W / Hh < 0.9;
+  const yb = tall ? Hh * 0.27 : Hh;
+  g.save();
+  g.globalAlpha = aa;
+  g.textAlign = "left"; g.textBaseline = "alphabetic";
+  g.shadowColor = "rgba(0,0,0,0.85)"; g.shadowBlur = 18 * uu;
+  g.fillStyle = "rgba(255,242,214,0.66)";
+  g.font = "500 " + Math.round(24 * uu) + "px Inter, system-ui, sans-serif";
+  g.fillText("До Нового года", left, yb - 150 * uu);
+  g.fillStyle = GOLD_PALE;
+  g.font = "600 " + Math.round(70 * uu) + 'px "Cormorant Garamond", Georgia, serif';
+  g.fillText(countdown(st.toNY), left, yb - 88 * uu);
+  g.shadowBlur = 10 * uu;
+  g.fillStyle = "rgba(232,220,196,0.68)";
+  g.font = "400 " + Math.round(23 * uu) + "px Inter, system-ui, sans-serif";
+  g.fillText("Москва " + hms(st.msk - MSK_OFF) + " · в 23:45 включим куранты", left, yb - 40 * uu);
+  g.restore();
+  radioWidget(st, aa, uu);
+}
+
+// короткая подпись в момент, когда тихая сцена сменяется курантами
+function ambientCaption(st) {
+  if (!started) return;
+  const a = smooth((st.dt + 944) / 16) * (1 - smooth((st.dt + 908) / 8));
+  if (a <= 0.02) return;
+  const uu = UU_AMBIENT();
+  g.save();
+  g.globalAlpha = a;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.shadowColor = "rgba(0,0,0,0.9)"; g.shadowBlur = 16 * uu;
+  g.fillStyle = GOLD_PALE;
+  g.font = "500 " + Math.round(32 * uu) + "px Inter, system-ui, sans-serif";
+  g.fillText("23:45 · включаем куранты", W / 2, Hh * 0.15);
+  g.restore();
+}
+
 /* ---------- кадр ---------- */
 const canvas = document.getElementById("scene");
 const main = canvas.getContext("2d");
@@ -1411,17 +2169,28 @@ function render() {
   g = main;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = "rgb(7,7,12)"; g.fillRect(0, 0, canvas.width, canvas.height);
-  drawPhoto(st);
-  drawSkyLayer(st);
-  drawDials(st);
-  drawLights(st);
-  screenTransform(g);
-  groundGlow(st);
-  vignette();
-  snow(st);
-  confetti(st);
-  greetingCard(st);
-  overlays(st);
+  const ambA = sceneAlpha(st);
+  if (ambA < 0.999) {
+    drawPhoto(st);
+    drawSkyLayer(st);
+    drawDials(st);
+    drawLights(st);
+    screenTransform(g);
+    groundGlow(st);
+    vignette();
+    snow(st);
+    confetti(st);
+    greetingCard(st);
+    overlays(st);
+  }
+  if (ambA > 0.002) {
+    screenTransform(g);
+    drawAmbient(st, ambA);
+  }
+  // выбор сцены виден только там, где сцена действительно показывается
+  const showScenes = started && ambA > 0.5;
+  const nav = document.getElementById("scenes");
+  if (nav && showScenes === nav.hidden) nav.hidden = !showScenes;
 }
 
 /* ============================ звук ============================ */
@@ -1872,7 +2641,7 @@ async function loadSound(slot, name, data, save) {
     if (save) await idb.put(slot, { name, data: data.slice(0) });
     const buf = await AUD.decode(data.slice(0));
     AUD[slot] = buf; AUD.reset();
-    el.textContent = PREFIX[slot] + `${name} · ${fmtDur(buf.duration)}`;
+    el.textContent = PREFIX[slot] + `${name} В· ${fmtDur(buf.duration)}`;
     el.classList.remove("off");
     if (slot === "prelude") updatePreWhen();
   } catch (e) {
@@ -1949,6 +2718,13 @@ $("close").addEventListener("click", () => togglePanel(false));
 document.querySelectorAll("[data-nudge]").forEach(b => b.addEventListener("click", () => setCorrection(correction + parseFloat(b.dataset.nudge))));
 $("corrReset").addEventListener("click", () => setCorrection(0));
 $("demo").addEventListener("click", toggleDemo);
+// выбор экрана ожидания
+document.getElementById("scenes").addEventListener("click", e => {
+  const b = e.target.closest("button[data-scene]");
+  if (b) setScene(b.dataset.scene);
+});
+$("sceneSel").addEventListener("change", e => setScene(e.target.value));
+syncScenes();
 $("testBell").addEventListener("click", () => AUD.strike(0));
 $("preview").addEventListener("click", () => { if (AUD.rec) { AUD.reset(); AUD.play(AUD.rec, 0, Math.max(0, alignment() - 2)); } });
 $("melPreview").addEventListener("click", () => {
@@ -2063,7 +2839,7 @@ if (window.visualViewport) {
 /* ---------- самопроверка обновления ----------
    страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
    сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
-const BUILD = "2026-11-30T19:45";
+const BUILD = "2026-12-06T20:10";
 async function checkBuild() {
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
