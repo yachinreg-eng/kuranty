@@ -219,7 +219,7 @@ kbd { font: 500 0.78rem var(--ui); border: 1px solid var(--line); border-radius:
     <p>Часы идут по московскому времени. В 23:59 звучит новогодняя мелодия и камера приближается к циферблату, в полночь звучат перезвон и 12 настоящих ударов, затем гимн, поздравление и салют.</p>
     <p class="small">Весь вечер перед курантами можно смотреть спокойную сцену — камин, лесной водопад или звёздное небо. За 15 минут до полуночи картинка сама вернётся к башне.</p>
     <button class="primary" id="go" type="button">Начать</button>
-    <p class="credits">Фото: «<a href="https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BF%D0%B0%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%B1%D0%B0%D1%88%D0%BD%D1%8F_%D0%94%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8C_2015%D0%B3.jpg" target="_blank" rel="noopener">Спасская башня Декабрь 2015г.</a>», автор WM wm WM, CC BY-SA 4.0. Бой курантов и гимн: <a href="https://commons.wikimedia.org/wiki/File:%D0%9D%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE%D0%B4%D0%BD%D0%B5%D0%B5_%D0%BE%D0%B1%D1%80%D0%B0%D1%89%D0%B5%D0%BD%D0%B8%D0%B5_%D0%94%D0%BC%D0%B8%D1%82%D1%80%D0%B8%D1%8F_%D0%9C%D0%B5%D0%B4%D0%B2%D0%B5%D0%B4%D0%B5%D0%B2%D0%B0_31_%D0%B4%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8F_2011._Kremlin.ru.webm" target="_blank" rel="noopener">Kremlin.ru, 31.12.2011</a>, CC BY 4.0. Фотография Деда Мороза и Снегурочки в открытке любезно предоставлена автором сайта. Циферблаты, стрелки, снег и салют дорисованы.</p>
+    <p class="credits">Фото: «<a href="https://commons.wikimedia.org/wiki/File:%D0%A1%D0%BF%D0%B0%D1%81%D1%81%D0%BA%D0%B0%D1%8F_%D0%B1%D0%B0%D1%88%D0%BD%D1%8F_%D0%94%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8C_2015%D0%B3.jpg" target="_blank" rel="noopener">Спасская башня Декабрь 2015г.</a>», автор WM wm WM, CC BY-SA 4.0. Бой курантов и гимн: <a href="https://commons.wikimedia.org/wiki/File:%D0%9D%D0%BE%D0%B2%D0%BE%D0%B3%D0%BE%D0%B4%D0%BD%D0%B5%D0%B5_%D0%BE%D0%B1%D1%80%D0%B0%D1%89%D0%B5%D0%BD%D0%B8%D0%B5_%D0%94%D0%BC%D0%B8%D1%82%D1%80%D0%B8%D1%8F_%D0%9C%D0%B5%D0%B4%D0%B2%D0%B5%D0%B4%D0%B5%D0%B2%D0%B0_31_%D0%B4%D0%B5%D0%BA%D0%B0%D0%B1%D1%80%D1%8F_2011._Kremlin.ru.webm" target="_blank" rel="noopener">Kremlin.ru, 31.12.2011</a>, CC BY 4.0. Фотография Деда Мороза и Снегурочки в открытке любезно предоставлена автором сайта. Циферблаты, стрелки, снег и салют дорисованы. Огонь в камине: видео «<a href="https://commons.wikimedia.org/wiki/File:Kaminfeuer.webm" target="_blank" rel="noopener">Kaminfeuer</a>», автор Larvis, CC BY-SA 4.0.</p>
   </div>
 </div>
 
@@ -1587,7 +1587,7 @@ function gradePhoto(im, mul, lift) {
 
 function loadScenePhotos() {
   const jobs = [
-    ["fire", "scene_fire.jpg", null, null],
+    ["fire", "fire_poster.jpg", null, null],
     ["falls", "scene_falls.jpg", "#62758c", "#0a1420"],
     ["sky", "scene_sky.jpg", "#c6ccdf", null]
   ];
@@ -1632,166 +1632,80 @@ function sceneSnow(t, uu, amount) {
 }
 
 /* ---------- камин ---------- */
-// Огонь живёт в три слоя: полосовое дрожание самого снимка (пламя колышется),
-// мягкие языки-спрайты поверх и угли с искрами. Спрайты готовим один раз,
-// иначе каждый кадр создавал бы десятки градиентов.
-let fireKitCv = null;
-function fireKit() {
-  if (fireKitCv) return fireKitCv;
-  const mk = (r, gg, b) => {
-    const s = 96, c = document.createElement("canvas");
-    c.width = c.height = s;
-    const x = c.getContext("2d");
-    const gr = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-    gr.addColorStop(0, "rgba(" + r + "," + gg + "," + b + ",1)");
-    gr.addColorStop(0.40, "rgba(" + r + "," + gg + "," + b + ",0.45)");
-    gr.addColorStop(0.72, "rgba(" + r + "," + gg + "," + b + ",0.12)");
-    gr.addColorStop(1, "rgba(" + r + "," + gg + "," + b + ",0)");
-    x.fillStyle = gr; x.fillRect(0, 0, s, s);
-    return c;
-  };
-  fireKitCv = { hot: mk(255, 242, 212), warm: mk(255, 170, 84), ember: mk(255, 102, 34), smoke: mk(150, 138, 128) };
-  return fireKitCv;
+// В камине горит настоящее пламя: короткая зацикленная съёмка (титры — внизу страницы),
+// её кадры рисуются прямо в канвас сцены, поэтому снег и виньетка ложатся поверх,
+// как и на остальных сценах. Пока видео грузится, виден его первый кадр.
+let fireVideoEl = null;
+function fireVideo() {
+  if (fireVideoEl) return fireVideoEl;
+  const v = document.createElement("video");
+  v.muted = true; v.loop = true; v.playsInline = true;
+  v.defaultMuted = true;
+  v.setAttribute("muted", "");
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
+  v.setAttribute("disablepictureinpicture", "");
+  v.preload = "auto";
+  v.src = ASSET + "fire_loop.mp4";
+  v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
+  v.addEventListener("canplay", fireVideoPlay);
+  document.body.appendChild(v);
+  fireVideoEl = v;
+  return v;
 }
-function fBlob(sp, x, y, r, a) {
-  if (a < 0.003 || r < 0.4) return;
-  g.globalAlpha = a > 1 ? 1 : a;
-  g.drawImage(sp, x - r, y - r, r * 2, r * 2);
+function fireVideoPlay() {
+  const v = fireVideoEl;
+  if (!v) return;
+  const p = v.play();
+  if (p && p.catch) p.catch(function () {});
 }
-// очаги пламени: x и y основания (доли кадра), высота языка, номер для фаз
-const FIRE_TONGUES = [
-  [0.045, 0.870, 0.30, 0], [0.100, 0.862, 0.40, 1], [0.158, 0.856, 0.47, 2],
-  [0.220, 0.850, 0.43, 3], [0.285, 0.856, 0.35, 4], [0.345, 0.862, 0.26, 5],
-  [0.585, 0.884, 0.30, 6], [0.640, 0.888, 0.42, 7], [0.700, 0.894, 0.49, 8],
-  [0.762, 0.898, 0.46, 9], [0.822, 0.904, 0.40, 10], [0.884, 0.910, 0.34, 11],
-  [0.940, 0.914, 0.26, 12]
-];
-// фото тянем полосами со сдвигом: огонь дышит, но остаётся фотографией
-function fireShimmer(im, v, t, uu) {
-  const N = W < 900 ? 22 : 34, y0 = 0.03, y1 = 0.95;
-  const sc = v.dh / im.height;
-  g.save();
-  g.beginPath();
-  g.rect(v.x, v.y + v.dh * 0.015, v.dw, v.dh * 0.925);
-  g.clip();
-  for (let i = 0; i < N; i++) {
-    const f0 = y0 + (y1 - y0) * i / N;
-    const f1 = y0 + (y1 - y0) * (i + 1) / N;
-    const k = (f0 - y0) / (y1 - y0);
-    const amp = uu * (1.1 + 3.2 * Math.sin(Math.PI * Math.min(1, k * 1.05)));
-    const dx = Math.sin(f0 * 16.5 - t * 2.35) * amp + Math.sin(f0 * 5.7 - t * 0.92 + 1.7) * amp * 0.55;
-    const sy = im.height * f0, sh = im.height * (f1 - f0) + 1;
-    g.drawImage(im, 0, sy, im.width, sh, v.x + dx, v.y + sy * sc, v.dw, sh * sc);
-  }
-  g.restore();
-}
+// мобильные браузеры иногда ждут первого касания — будим видео на первом действии
+["pointerdown", "touchstart", "keydown"].forEach(function (ev) {
+  addEventListener(ev, fireVideoPlay, { passive: true });
+});
+
 function drawFire(st) {
   const t = st.anim, uu = UU_AMBIENT();
   const im = SCENE_IMGS.fire;
-  g.fillStyle = "#0a0505"; g.fillRect(0, 0, W, Hh);
-  if (!im) { ambientVignette(0.8); return; }
-  const kit = fireKit();
-  const z = 1.045 + 0.022 * Math.sin(t * 0.11) + 0.008 * Math.sin(t * 0.37);
+  g.fillStyle = "#080404"; g.fillRect(0, 0, W, Hh);
+  const vv = fireVideo();
+  const ready = vv.readyState >= 2 && vv.videoWidth > 0;
+  const z = 1.05 + 0.02 * Math.sin(t * 0.11) + 0.007 * Math.sin(t * 0.37);
   const port = W / Hh < 0.95;
-  const v = scenePhoto(im, {
-    zoom: port ? z * 1.02 : z, fx: port ? 0.3 : 0.5, fy: port ? 0.52 : 0.54,
-    ox: Math.sin(t * 0.07) * W * 0.006, oy: Math.sin(t * 0.05) * Hh * 0.005
-  });
-  // общая волна «дыхания» огня и мерцание света на стенках топки
-  const breath = 0.5 + 0.3 * Math.sin(t * 0.73) + 0.2 * Math.sin(t * 1.71 + 1.3);
-  const fl = 0.74 + 0.14 * Math.sin(t * 5.9) + 0.08 * Math.sin(t * 11.3 + 1.1) + 0.05 * Math.sin(t * 19.1 + 2.4);
-
-  fireShimmer(im, v, t, uu);
-
+  let v = null;
+  if (ready) {
+    const s = Math.max(W / vv.videoWidth, Hh / vv.videoHeight) * (port ? z * 1.03 : z);
+    const dw = vv.videoWidth * s, dh = vv.videoHeight * s;
+    const x = (W - dw) * 0.5 + Math.sin(t * 0.07) * W * 0.006;
+    const y = (Hh - dh) * (port ? 0.5 : 0.52) + Math.sin(t * 0.05) * Hh * 0.005;
+    g.drawImage(vv, x, y, dw, dh);
+    v = { x: x, y: y, dw: dw, dh: dh };
+    if (vv.paused) fireVideoPlay();
+  } else if (im) {
+    v = scenePhoto(im, {
+      zoom: port ? z * 1.03 : z, fx: 0.5, fy: port ? 0.5 : 0.52,
+      ox: Math.sin(t * 0.07) * W * 0.006, oy: Math.sin(t * 0.05) * Hh * 0.005
+    });
+  } else {
+    ambientVignette(0.8);
+    return;
+  }
+  // живой свет от огня: слабое тёплое дыхание поверх кадра
+  const fl = 0.72 + 0.16 * Math.sin(t * 3.7) + 0.08 * Math.sin(t * 8.3 + 1.1) + 0.04 * Math.sin(t * 15.1 + 2.4);
   g.save();
   g.globalCompositeOperation = "lighter";
-  // языки: цепочка мягких пятен вдоль изогнутой оси, у каждого свой ритм
-  const baseR = Math.min(v.dw, v.dh) * 0.030;
-  for (const tng of FIRE_TONGUES) {
-    const fx = tng[0], fy = tng[1], hgt = tng[2], i = tng[3];
-    const ph = t * (1.45 + 0.6 * H(i, 91)) + H(i, 92) * 9;
-    const grow = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(ph * 0.82 + Math.sin(ph * 2.1) * 0.8));
-    const hh = hgt * grow * (0.88 + 0.24 * breath);
-    const bx = v.x + v.dw * fx, by = v.y + v.dh * fy;
-    const sway = Math.sin(ph * 0.63 + i * 1.3) * 0.7 + Math.sin(ph * 1.74 + i) * 0.3;
-    for (let k = 0; k <= 9; k++) {
-      const q = k / 9;
-      const x = bx + sway * v.dw * 0.020 * Math.pow(q, 1.5) + Math.sin(q * 3.4 + ph * 1.5 + i) * v.dw * 0.009 * q;
-      const y = by - v.dh * hh * (0.93 * q + 0.07 * q * Math.sin(q * 2.6 + ph));
-      const r = baseR * (1.6 - q * 0.98) * (0.76 + 0.34 * Math.sin(ph + q * 3.1));
-      const a = (0.050 + 0.040 * H(i, 93)) * (1 - q * 0.78) * grow;
-      fBlob(kit.warm, x, y, r, a);
-      if (q < 0.7) fBlob(kit.hot, x, y + v.dh * 0.004, r * 0.5, a * 0.8);
-    }
-  }
-  // угли под поленьями: медленно дышат и кое-где вспыхивают
-  for (let i = 0; i < 16; i++) {
-    const ex = v.x + v.dw * (0.16 + 0.68 * H(i, 61));
-    const ey = v.y + v.dh * (0.855 + 0.06 * H(i, 62));
-    const p = 0.5 + 0.5 * Math.sin(t * (0.9 + 1.9 * H(i, 63)) + H(i, 64) * TAU);
-    fBlob(kit.ember, ex, ey, (9 + 16 * H(i, 65)) * uu * (0.7 + 0.6 * p), 0.045 + 0.09 * p * p);
-  }
-  // общий жар и свет на стенках топки
-  g.globalAlpha = 1;
-  glowBall(v.x + v.dw * 0.55, v.y + v.dh * 0.62, Math.max(W, Hh) * 0.8,
-    [[0, rgba(255, 126, 40, 0.12 * fl)], [0.42, rgba(214, 74, 22, 0.055 * fl)], [1, "rgba(0,0,0,0)"]]);
-  glowBall(v.x + v.dw * 0.30, v.y + v.dh * 0.70, Math.max(W, Hh) * 0.30,
-    [[0, rgba(255, 168, 80, 0.10 * fl)], [1, "rgba(0,0,0,0)"]]);
-  glowBall(v.x + v.dw * 0.78, v.y + v.dh * 0.72, Math.max(W, Hh) * 0.30,
-    [[0, rgba(255, 168, 80, 0.10 * fl)], [1, "rgba(0,0,0,0)"]]);
-  glowBall(v.x + v.dw * 0.53, v.y + v.dh * 0.90, Math.max(W, Hh) * 0.34,
-    [[0, rgba(255, 172, 86, 0.12 * fl)], [1, "rgba(0,0,0,0)"]]);
-  // искры от поленьев
-  for (let i = 0; i < 48; i++) {
-    const sp = 0.045 + H(i, 11) * 0.085;
-    const life = (t * sp + H(i, 12)) % 1;
-    const x = v.x + v.dw * (0.30 + H(i, 13) * 0.50) + Math.sin(t * (0.9 + H(i, 14)) + H(i, 15) * TAU) * v.dw * 0.022 * (0.3 + life);
-    const y = v.y + v.dh * 0.88 - life * v.dh * 0.80;
-    const a = (1 - life) * (0.28 + 0.55 * H(i, 16)) * (0.55 + 0.45 * Math.sin(t * 7 + i * 2.1));
-    const r = (0.7 + H(i, 17) * 1.9) * uu * (1 - 0.35 * life);
-    g.fillStyle = rgba(255, 150 + 78 * H(i, 18), 70 + 76 * H(i, 18), Math.max(0.03, a));
-    g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, TAU); g.fill();
-    if (H(i, 19) > 0.72) fBlob(kit.hot, x, y, r * 4.6, a * 0.14);
-  }
-  // раз в ~7 c из поленьев выстреливает сноп искр
-  const BP = 7, bk = Math.floor(t / BP), bu = (t % BP) / BP;
-  if (H(bk, 71) > 0.25 && bu < 0.4) {
-    const life = bu / 0.4;
-    const bx = v.x + v.dw * (0.10 + 0.80 * H(bk, 72));
-    const by = v.y + v.dh * (0.855 + 0.03 * H(bk, 73));
-    const n = 10 + Math.floor(H(bk, 74) * 8);
-    for (let i = 0; i < n; i++) {
-      const key = bk * 37 + i;
-      const ang = -Math.PI / 2 + (H(key, 75) - 0.5) * 1.7;
-      const dist = (0.06 + 0.20 * H(key, 76)) * (1 - Math.pow(1 - life, 1.7));
-      const x = bx + Math.cos(ang) * v.dw * dist;
-      const y = by + Math.sin(ang) * v.dh * dist + v.dh * 0.10 * life * life;
-      const a = (1 - life) * (0.4 + 0.5 * H(key, 77));
-      const r = (0.8 + 1.6 * H(key, 78)) * uu;
-      g.fillStyle = rgba(255, 158 + 70 * H(key, 79), 78 + 70 * H(key, 79), Math.max(0.03, a));
-      g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, TAU); g.fill();
-    }
-    fBlob(kit.warm, bx, by, v.dh * 0.05 * (1 - life), 0.18 * (1 - life));
-  }
+  glowBall(v.x + v.dw * 0.52, v.y + v.dh * 0.72, Math.max(W, Hh) * 0.85,
+    [[0, rgba(255, 132, 46, 0.10 * fl)], [0.45, rgba(206, 70, 20, 0.045 * fl)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(v.x + v.dw * 0.20, v.y + v.dh * 0.66, Math.max(W, Hh) * 0.34,
+    [[0, rgba(255, 170, 82, 0.07 * fl)], [1, "rgba(0,0,0,0)"]]);
+  glowBall(v.x + v.dw * 0.82, v.y + v.dh * 0.68, Math.max(W, Hh) * 0.32,
+    [[0, rgba(255, 170, 82, 0.07 * fl)], [1, "rgba(0,0,0,0)"]]);
   g.globalAlpha = 1;
   g.restore();
 
-  // дым: еле заметные тёплые клубы, уходящие вверх
-  g.save();
-  g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 7; i++) {
-    const ph = (t * (0.030 + 0.020 * H(i, 31)) + H(i, 32)) % 1;
-    const x = v.x + v.dw * (0.28 + 0.46 * H(i, 33)) + Math.sin(t * 0.24 + i) * v.dw * 0.03 * ph;
-    const y = v.y + v.dh * (0.44 - ph * 0.44);
-    const r = Math.max(v.dw, v.dh) * (0.05 + 0.07 * H(i, 34)) * (0.6 + ph * 1.1);
-    fBlob(kit.smoke, x, y, r, 0.045 * Math.sin(Math.PI * ph));
-  }
-  g.globalAlpha = 1;
-  g.restore();
-
-  hudShade(0.44);
-  sceneSnow(t, uu, 0.30);
-  ambientVignette(0.86);
+  hudShade(0.42);
+  sceneSnow(t, uu, 0.28);
+  ambientVignette(0.88);
 }
 
 /* ---------- лесной водопад ---------- */
@@ -2081,8 +1995,10 @@ function render() {
     screenTransform(g);
     drawAmbient(st, ambA);
   }
+  // видео камина крутится только пока его сцена на экране
+  if (fireVideoEl && !fireVideoEl.paused && sceneKey !== "fire") fireVideoEl.pause();
   // выбор сцены прячется, пока курсор не подойдёт к верхней середине экрана
-  updateScenesNav(started && ambA > 0.5);
+  updateScenesNav(started);
 }
 
 /* ============================ звук ============================ */
