@@ -481,7 +481,7 @@ const GREET = {
     "Мы пришли к вам в этот зимний вечер, чтобы пожелать счастья и удачи.",
     "Пусть Новый год принесёт тепло в ваш дом и радость в каждый день.",
     "Пусть куранты пробьют двенадцать, и всё загаданное исполнится!",
-    "С Новым годом, дорогие друзья!"
+    "С Новым годом, дорогие наши!"
   ],
   who: ["Снегурочка", "Дед Мороз", "Снегурочка", "Дед Мороз", "Дед Мороз"],
   gap: 0.55,
@@ -555,7 +555,7 @@ function frameState(t) {
   const confT = dt > anthemEnd && dt < anthemEnd + 4.5 ? dt - anthemEnd : null;
   // поздравление: секунды с его начала; видно от появления до первого удара
   const grt = AUD.greetAt != null ? t - AUD.greetAt
-    : demo ? t - (demo.virtual + MSK_OFF) : dt + GREET.lead;
+    : demo ? t - demo.virtual : dt + GREET.lead;
   const greet = (isNY || demo) && grt >= 0 ? grt : null;
   // в демо открытка живёт от нажатия кнопки, в обычном режиме — до наезда камеры
   const greetFade = demo
@@ -2373,7 +2373,7 @@ function render() {
     drawAmbient(st, ambA);
   }
   // видео камина крутится только пока его сцена на экране
-  if (fireVideoEl && !fireVideoEl.paused && sceneKey !== "fire") fireVideoEl.pause();
+  if (fireVideoEl && !fireVideoEl.paused && (sceneKey !== "fire" || ambA <= 0.002)) fireVideoEl.pause();
   // выбор сцены прячется, пока курсор не подойдёт к верхней середине экрана
   updateScenesNav(started);
 }
@@ -2645,7 +2645,9 @@ const RADIO = {
   el: null,
   wa: { ctx: null, gain: null, src: null },
   out: null,        // фактическая громкость на выходе (0..1)
-  corsless: false,  // поток без CORS: Web Audio нельзя, остаётся <audio>
+  corslessUrls: new Set(),  // потоки, которые заработали только без Web Audio
+  corsFallbackUrl: "",      // поток, для которого сейчас проверяется откат без Web Audio
+  noAudioCtx: false,        // браузер не поддерживает Web Audio
   on: store.get("radioOn", false),
   url: store.get("radioUrl", "https://radiorecord.hostingradio.ru/christmas96.aacp"),
   lead: store.get("radioLead", 3),
@@ -2658,38 +2660,51 @@ const RADIO = {
     const el = new Audio();
     el.preload = "none";
     el.addEventListener("playing", () => {
+      if (el !== RADIO.el) return;
       RADIO.playing = true; RADIO.okAt = Date.now();
+      const noWa = RADIO.corsFallbackUrl === RADIO.url || RADIO.corslessUrls.has(RADIO.url);
+      if (RADIO.corsFallbackUrl === RADIO.url) {
+        RADIO.corslessUrls.add(RADIO.url);
+        RADIO.corsFallbackUrl = "";
+      }
       const opt = [...$("radioSel").options].find(o => o.value === RADIO.url);
-      RADIO.status("Играет" + (opt ? ": " + opt.textContent : ""));
+      RADIO.status("Играет" + (opt ? ": " + opt.textContent : "") + (noWa ? " (без плавного затихания)" : ""));
     });
-    el.addEventListener("timeupdate", () => { if (RADIO.playing) RADIO.okAt = Date.now(); });
-    el.addEventListener("waiting", () => { if (RADIO.on && !RADIO.muted) RADIO.status("Буферизация…"); });
+    el.addEventListener("timeupdate", () => { if (el === RADIO.el && RADIO.playing) RADIO.okAt = Date.now(); });
+    el.addEventListener("waiting", () => { if (el === RADIO.el && RADIO.on && !RADIO.muted) RADIO.status("Буферизация…"); });
     el.addEventListener("error", () => {
-      if (!RADIO.on || RADIO.muted || !RADIO.el.getAttribute("src")) return;
+      if (el !== RADIO.el || !RADIO.on || RADIO.muted || !el.getAttribute("src")) return;
       RADIO.playing = false; RADIO.okAt = 0;
-      // поток не отдаёт CORS — Web Audio его заглушил: пересобираем плеер без графа
-      if (RADIO.wa.ctx) {
-        RADIO.corsless = true;
-        try { RADIO.wa.ctx.close(); } catch (e) {}
-        RADIO.wa = { ctx: null, gain: null, src: null };
-        RADIO.makeEl();
-        RADIO.el.volume = clamp(RADIO.out == null ? RADIO.vol : RADIO.out, 0, 1);
-        RADIO.status("Поток без CORS: громкость без плавного затихания", true);
+      const code = el.error ? el.error.code : 0;
+      // поток может не отдавать CORS (ошибка сети или формата): один раз пробуем без Web Audio
+      if (RADIO.wa.ctx && (code === 2 || code === 4) && RADIO.corsFallbackUrl !== RADIO.url) {
+        RADIO.corsFallbackUrl = RADIO.url;
+        RADIO.teardownGraph();
+        RADIO.status("Проверка потока без Web Audio…", true);
         RADIO.retryTimer = setTimeout(() => { if (RADIO.on && !RADIO.muted) RADIO.start(); }, 600);
         return;
       }
+      if (!RADIO.wa.ctx && RADIO.corsFallbackUrl === RADIO.url) RADIO.corsFallbackUrl = "";
       RADIO.status("Поток недоступен, повтор через 10 с. Если не заработает — выберите другую станцию.", true);
       RADIO.retryTimer = setTimeout(() => { if (RADIO.on && !RADIO.muted) RADIO.start(); }, 10000);
     });
     this.el = el;
     return el;
   },
-  // граф Web Audio создаётся один раз и только если поток его отдаёт
+  teardownGraph() {
+    if (this.wa.ctx) {
+      try { this.wa.ctx.close(); } catch (e) {}
+      this.wa = { ctx: null, gain: null, src: null };
+    }
+    this.makeEl();
+    try { this.el.volume = clamp(this.out == null ? this.vol : this.out, 0, 1); } catch (e) {}
+  },
+  // граф Web Audio создаётся один раз для потоков с CORS
   ensureGraph() {
-    if (this.wa.ctx || this.corsless) return;
+    if (this.wa.ctx || this.noAudioCtx || this.corslessUrls.has(this.url) || this.corsFallbackUrl === this.url) return;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) { this.corsless = true; return; }
+      if (!AC) { this.noAudioCtx = true; return; }
       const ctx = new AC();
       this.el.crossOrigin = "anonymous";
       const src = ctx.createMediaElementSource(this.el);
@@ -2698,7 +2713,7 @@ const RADIO = {
       src.connect(gain); gain.connect(ctx.destination);
       this.wa = { ctx, gain, src };
       try { this.el.volume = 1; } catch (e) {}   // громкость дальше — только GainNode
-    } catch (e) { this.corsless = true; }
+    } catch (e) { this.noAudioCtx = true; }
   },
   setOut(v) {
     this.out = v;
@@ -2727,7 +2742,8 @@ const RADIO = {
   start() {
     clearTimeout(this.retryTimer);
     if (!this.url) { this.status("Укажите адрес потока", true); return; }
-    this.ensureGraph();
+    if (this.corslessUrls.has(this.url) && this.wa.ctx) this.teardownGraph();
+    else this.ensureGraph();
     this.el.src = this.url;
     // после гимна радио возвращается не рывком, а плавным нарастанием (duck поднимает tick)
     this.duck = Math.min(this.duck, 0.05);
@@ -2823,10 +2839,10 @@ async function loadSound(slot, name, data, save) {
   const el = $(SLOTS[slot]);
   if (!AUD.ctx) { el.textContent = "Сначала нажмите «Начать», затем выберите файл ещё раз"; return; }
   try {
-    if (save) await idb.put(slot, { name, data: data.slice(0) });
     const buf = await AUD.decode(data.slice(0));
+    if (save) await idb.put(slot, { name, data: data.slice(0) });
     AUD[slot] = buf; AUD.reset();
-    el.textContent = PREFIX[slot] + `${name} В· ${fmtDur(buf.duration)}`;
+    el.textContent = PREFIX[slot] + `${name} · ${fmtDur(buf.duration)}`;
     el.classList.remove("off");
     if (slot === "prelude") updatePreWhen();
   } catch (e) {
@@ -2977,10 +2993,10 @@ function saveMeta() {
 ["first", "interval", "strikes"].forEach(id => $(id).addEventListener("change", saveMeta));
 fillMetaFields();
 document.addEventListener("keydown", e => {
-  if (e.target.matches && e.target.matches("input, textarea")) return;
+  if (e.key === "Escape") { togglePanel(false); return; }
+  if (e.target.matches && e.target.matches("input, textarea, select, button, [contenteditable]")) return;
   if (e.key === "s" || e.key === "S" || e.key === "ы" || e.key === "Ы") { togglePanel(); e.preventDefault(); }
   else if (e.key === " ") { toggleDemo(); e.preventDefault(); }
-  else if (e.key === "Escape") togglePanel(false);
   else if (e.key === "ArrowUp") setCorrection(correction + 1);
   else if (e.key === "ArrowDown") setCorrection(correction - 1);
   else if (e.key === "ArrowRight") setCorrection(correction + 0.1);
@@ -2999,6 +3015,7 @@ $("radioSel").addEventListener("change", e => {
   const v = e.target.value;
   $("radioUrlField").hidden = v !== "custom";
   if (v === "custom") { $("radioUrl").focus(); return; }
+  RADIO.corsFallbackUrl = "";
   RADIO.url = v; store.set("radioUrl", v);
   if (RADIO.on && !RADIO.muted) RADIO.start();
   else if (!RADIO.on) radioEnable(true);   // выбрали станцию — сразу включаем
@@ -3006,6 +3023,7 @@ $("radioSel").addEventListener("change", e => {
 $("radioUrl").addEventListener("change", e => {
   const v = e.target.value.trim();
   if (!/^https:\/\//i.test(v)) { RADIO.status("Нужен адрес, начинающийся с https://", true); return; }
+  RADIO.corsFallbackUrl = "";
   RADIO.url = v; store.set("radioUrl", v);
   if (RADIO.on && !RADIO.muted) RADIO.start();
 });
@@ -3027,7 +3045,7 @@ if (window.visualViewport) {
 /* ---------- самопроверка обновления ----------
    страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
    сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
-const BUILD = "2026-12-06T20:10";
+const BUILD = "2026-12-26T17:49";
 async function checkBuild() {
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
