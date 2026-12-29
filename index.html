@@ -406,7 +406,7 @@ function loadImg(key, file) {
 }
 let photoLayer = null;   // фото с растушёванными боковыми краями
 const assetsReady = Promise.all([
-  loadImg("photo", "photo.jpg"), loadImg("clock", "photo_clock.jpg"), loadImg("bg", "side_bg.jpg"),
+  loadImg("photo", "photo.jpg"), loadImg("clock", "photo_clock.jpg"),
   loadImg("mask", "sky_mask.png"), loadImg("occlR", "occl_R.png"), loadImg("occlL", "occl_L.png"),
   loadImg("greetPair", "greet_pair.png")
 ]).then(() => {
@@ -417,7 +417,7 @@ const assetsReady = Promise.all([
   const x = c.getContext("2d");
   x.drawImage(p, 0, 0);
   x.globalCompositeOperation = "destination-in";
-  const f = c.width * 0.16;
+  const f = c.width * 0.10;
   const gr = x.createLinearGradient(0, 0, c.width, 0);
   gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(f / c.width, "rgba(0,0,0,1)");
   gr.addColorStop(1 - f / c.width, "rgba(0,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,0)");
@@ -619,10 +619,19 @@ function screenTransform(ctx) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
 function drawPhoto(st) {
   const v = st.view, s = viewTransform(g, v);
   const x0 = v.x - W / 2 / s, x1 = v.x + W / 2 / s, y0 = v.y - Hh / 2 / s, y1 = v.y + Hh / 2 / s;
-  // небо над фото и земля под ним, если кадр шире снимка
-  g.fillStyle = "rgb(16,12,18)"; g.fillRect(x0 - 10, y0 - 10, x1 - x0 + 20, Math.max(0, -y0) + 20);
-  if (IMG.bg) g.drawImage(IMG.bg, -BG.photoLeft * BG_SCALE, 0, BG.w * BG_SCALE, PHOTO.h);
-  if (y1 > PHOTO.h) { g.fillStyle = "rgb(10,9,12)"; g.fillRect(x0 - 10, PHOTO.h - 1, x1 - x0 + 20, y1 - PHOTO.h + 20); }
+  // тёмный ночной фон по бокам вместо размытого side_bg.jpg (убирает оранжевое пятно справа)
+  // оттенок подобран под края неба на photo.jpg, чтобы стык был незаметен
+  const bgH = g.createLinearGradient(0, 0, PHOTO.w, 0);
+  bgH.addColorStop(0, "rgb(15,9,11)");
+  bgH.addColorStop(0.5, "rgb(20,13,17)");
+  bgH.addColorStop(1, "rgb(28,19,24)");
+  g.fillStyle = bgH;
+  g.fillRect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20);
+  const bgV = g.createLinearGradient(0, PHOTO.h * 0.55, 0, PHOTO.h);
+  bgV.addColorStop(0, "rgba(10,9,12,0)");
+  bgV.addColorStop(1, "rgba(10,9,12,0.85)");
+  g.fillStyle = bgV;
+  g.fillRect(x0 - 10, PHOTO.h * 0.55, x1 - x0 + 20, y1 - PHOTO.h * 0.55 + 20);
   if (photoLayer) g.drawImage(photoLayer, 0, 0, PHOTO.w, PHOTO.h);
   if (IMG.clock && st.zoom > 1.15) {
     const [a, b, c, d] = CLOCK_TILE;
@@ -756,7 +765,7 @@ function warmDot() {
 }
 function drawTreeLights(st) {
   const wd = warmDot();
-  const edgeW = PHOTO.w * 0.16;
+  const edgeW = PHOTO.w * 0.10;
   const pulseBoost = 1 + 0.55 * st.pulse;
   for (let ti = 0; ti < KREMLIN_TREES.length; ti++) {
     const [tx, ty, by, hw] = KREMLIN_TREES[ti];
@@ -1560,7 +1569,11 @@ function sceneSwapT() {
   return smooth((performance.now() - sceneSwapAt) / SCENE_FADE_MS);
 }
 function sceneBaseAlpha(st) {
-  return st.isNY ? 0 : 1 - smooth((st.dt + SCENE_SWITCH) / 3.5);
+  if (st.isNY) return 0;
+  // Окно башни вокруг полуночи: с 23:45 (dt = -900) до 00:15 (dt = +900).
+  // В остальное время (включая утро 00:15–12:00, когда dt положителен) виден экран ожидания.
+  if (st.dt >= SCENE_SWITCH) return smooth((st.dt - SCENE_SWITCH) / 3.5);
+  return 1 - smooth((st.dt + SCENE_SWITCH) / 3.5);
 }
 function sceneAlpha(st) {
   const base = sceneBaseAlpha(st);
@@ -2536,7 +2549,8 @@ function drawAmbient(st, a) {
 function ambientHud(st, a) {
   if (!started) return;
   // свой HUD гаснет до того, как включится HUD башни: за 30 c до 23:45
-  const aa = a * (1 - smooth((st.dt + 930) / 24));
+  const preMidnightFade = st.dt >= SCENE_SWITCH ? 1 : (1 - smooth((st.dt + 930) / 24));
+  const aa = a * preMidnightFade;
   if (aa < 0.02) return;
   const uu = UU_AMBIENT(), left = 56 * uu;
   // на телефоне блок уводим наверх: внизу языки пламени и пена
@@ -3279,7 +3293,7 @@ if (window.visualViewport) {
 /* ---------- самопроверка обновления ----------
    страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
    сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
-const BUILD = "2026-12-26T18:02";
+const BUILD = "2026-12-29T10:08";
 async function checkBuild() {
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
