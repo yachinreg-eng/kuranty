@@ -1602,7 +1602,7 @@ function setScene(key) {
   sceneSwapAt = performance.now();
   store.set("scene", key);
   syncScenes();
-  if (sceneKey === "fire") fireVideoPlay();
+  if (sceneKey === "fire") { fireVideo(); fireVideoPlay(true); }
 }
 
 /* меню сцен прячется в углу: оно всплывает, когда курсор подходит к верхней середине.
@@ -1757,34 +1757,97 @@ function sceneSnow(t, uu, amount) {
 // В камине горит настоящее пламя: короткая зацикленная съёмка (титры — внизу страницы),
 // её кадры рисуются прямо в канвас сцены, поэтому снег и виньетка ложатся поверх,
 // как и на остальных сценах. Пока видео грузится, виден его первый кадр.
-let fireVideoEl = null;
+let fireVideoEl = null, firePlayBusy = false, firePlayAt = 0, fireLastT = -1, fireLastAdvAt = 0, fireRetries = 0;
 function fireVideo() {
   if (fireVideoEl) return fireVideoEl;
   const v = document.createElement("video");
-  v.muted = true; v.loop = true; v.playsInline = true;
+  v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true;
   v.defaultMuted = true;
   v.setAttribute("muted", "");
+  v.setAttribute("autoplay", "");
   v.setAttribute("playsinline", "");
   v.setAttribute("webkit-playsinline", "");
   v.setAttribute("disablepictureinpicture", "");
+  v.setAttribute("aria-hidden", "true");
   v.preload = "auto";
   v.src = ASSET + "fire_loop.mp4";
-  v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1";
-  v.addEventListener("canplay", fireVideoPlay);
+  // Не ставим opacity:0 и z-index:-1 — Safari и энергосбережение Chrome могут замораживать декодирование таких видео.
+  v.style.cssText = "position:fixed;left:0;top:0;width:4px;height:4px;opacity:0.004;pointer-events:none;z-index:0";
+  v.addEventListener("canplay", () => fireVideoPlay(false));
+  v.addEventListener("ended", () => { try { v.currentTime = 0; } catch (e) {} fireVideoPlay(true); });
+  v.addEventListener("error", () => {
+    if (fireRetries >= 3) return;
+    fireRetries++;
+    setTimeout(() => {
+      if (fireVideoEl !== v) return;
+      try { v.load(); } catch (e) {}
+      fireVideoPlay(true);
+    }, 1500 * fireRetries);
+  });
   document.body.appendChild(v);
   fireVideoEl = v;
+  fireLastAdvAt = performance.now();
   return v;
 }
-function fireVideoPlay() {
+function fireVideoPlay(force) {
   const v = fireVideoEl;
   if (!v) return;
-  const p = v.play();
-  if (p && p.catch) p.catch(function () {});
+  const active = sceneKey === "fire" || (sceneSwapT() < 1 && sceneFrom === "fire");
+  if (!active && !force) return;
+  if (!v.paused && !v.ended) return;
+  const now = performance.now();
+  if (firePlayBusy || (!force && now - firePlayAt < 900)) return;
+  firePlayAt = now;
+  firePlayBusy = true;
+  try {
+    const p = v.play();
+    if (p && p.then) {
+      p.then(() => { firePlayBusy = false; }, () => { firePlayBusy = false; });
+    } else {
+      firePlayBusy = false;
+    }
+  } catch (e) {
+    firePlayBusy = false;
+  }
 }
 // мобильные браузеры иногда ждут первого касания — будим видео на первом действии
 ["pointerdown", "touchstart", "keydown"].forEach(function (ev) {
-  addEventListener(ev, fireVideoPlay, { passive: true });
+  addEventListener(ev, () => {
+    if (sceneKey === "fire") { fireVideo(); fireVideoPlay(true); }
+  }, { passive: true });
 });
+
+// Запасное живое пламя поверх кадра (если видео ещё грузится, заблокировано автозапуском
+// или в режиме энергосбережения iOS — чтобы камин никогда не застывал статичной картинкой).
+function drawFireFallbackFlames(v, t, uu) {
+  const wd = warmDot();
+  g.save();
+  g.globalCompositeOperation = "lighter";
+  // мягкие колышущиеся языки огня над поленьями
+  for (let i = 0; i < 18; i++) {
+    const seed = 700 + i;
+    const life = 0.85 + 0.95 * H(seed, 1);
+    const ph = ((t + H(seed, 2) * life * 7) % life) / life;
+    const bx = v.x + v.dw * (0.31 + 0.36 * H(seed, 3));
+    const sway = Math.sin(t * (4.2 + 3.8 * H(seed, 4)) + seed * 1.9) * v.dw * (0.012 + 0.022 * ph);
+    const x = bx + sway;
+    const y = v.y + v.dh * (0.76 - ph * (0.28 + 0.24 * H(seed, 5)));
+    const rx = v.dw * (0.032 + 0.034 * H(seed, 6)) * (1 - 0.55 * ph);
+    const ry = rx * (1.8 + 1.1 * H(seed, 7));
+    const env = Math.sin(Math.PI * Math.min(1, ph * 1.08));
+    const flick = 0.65 + 0.35 * Math.sin(t * (10 + 9 * H(seed, 8)) + seed);
+    const a = (0.14 + 0.16 * H(seed, 9)) * env * flick;
+    if (a < 0.01 || rx < 1) continue;
+    g.save();
+    g.translate(x, y);
+    g.scale(1, ry / rx);
+    g.globalAlpha = a;
+    g.drawImage(wd, -rx, -rx, rx * 2, rx * 2);
+    g.restore();
+  }
+  g.globalAlpha = 1;
+  g.restore();
+}
 
 function drawFire(st) {
   const t = st.anim, uu = UU_AMBIENT();
@@ -1792,6 +1855,12 @@ function drawFire(st) {
   g.fillStyle = "#080404"; g.fillRect(0, 0, W, Hh);
   const vv = fireVideo();
   const ready = vv.readyState >= 2 && vv.videoWidth > 0;
+  const now = performance.now();
+  if (ready && vv.currentTime !== fireLastT) {
+    fireLastT = vv.currentTime;
+    fireLastAdvAt = now;
+  }
+  const videoAnimating = ready && !vv.paused && (now - fireLastAdvAt < 1200);
   const z = 1.05 + 0.02 * Math.sin(t * 0.11) + 0.007 * Math.sin(t * 0.37);
   const port = W / Hh < 0.95;
   let v = null;
@@ -1802,7 +1871,7 @@ function drawFire(st) {
     const y = (Hh - dh) * (port ? 0.5 : 0.52) + Math.sin(t * 0.05) * Hh * 0.005;
     g.drawImage(vv, x, y, dw, dh);
     v = { x: x, y: y, dw: dw, dh: dh };
-    if (vv.paused) fireVideoPlay();
+    if (vv.paused) fireVideoPlay(false);
   } else if (im) {
     v = scenePhoto(im, {
       zoom: port ? z * 1.03 : z, fx: 0.5, fy: port ? 0.5 : 0.52,
@@ -1812,6 +1881,7 @@ function drawFire(st) {
     ambientVignette(0.8);
     return;
   }
+  if (!videoAnimating) drawFireFallbackFlames(v, t, uu);
   // живой свет от огня: слабое тёплое дыхание поверх кадра
   const fl = 0.72 + 0.16 * Math.sin(t * 3.7) + 0.08 * Math.sin(t * 8.3 + 1.1) + 0.04 * Math.sin(t * 15.1 + 2.4);
   g.save();
@@ -3151,8 +3221,9 @@ function goFullscreen() {
   } catch (e) {}
 }
 $("go").addEventListener("click", async () => {
-  // Всё, что требует нажатия (радио, полный экран, звук), запускаем сразу, без ожидания загрузок.
+  // Всё, что требует нажатия (радио, видео камина, полный экран, звук), запускаем сразу, без ожидания загрузок.
   if (RADIO.on) radioEnable(true);
+  if (sceneKey === "fire") { fireVideo(); fireVideoPlay(true); }
   goFullscreen();
   started = true;
   $("start").hidden = true;
@@ -3161,7 +3232,12 @@ $("go").addEventListener("click", async () => {
   await AUD.start();
   restoreSounds();
 });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && started) keepAwake(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && started) {
+    keepAwake();
+    if (sceneKey === "fire") { fireVideo(); fireVideoPlay(true); }
+  }
+});
 gear.addEventListener("click", () => togglePanel());
 $("close").addEventListener("click", () => togglePanel(false));
 document.querySelectorAll("[data-nudge]").forEach(b => b.addEventListener("click", () => setCorrection(correction + parseFloat(b.dataset.nudge))));
@@ -3293,7 +3369,7 @@ if (window.visualViewport) {
 /* ---------- самопроверка обновления ----------
    страница может сутками висеть открытой и показывать старую сборку: раз в 10 минут
    сверяем метку сборки и тихо перезагружаемся, если на сервере уже новая */
-const BUILD = "2026-12-29T10:08";
+const BUILD = "2026-12-31T11:08";
 async function checkBuild() {
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
